@@ -126,9 +126,25 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
     await DataUpgrade.RunAsync(db);
 
-    var stripeOptions = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<StripeOptions>>().Value;
-    await StripeCatalogSync.EnsureAsync(db, stripeOptions);
+    // Ez egy induláskor futó, opcionális kényelmi lépés (Stripe-katalógus szinkron) — ha a Stripe
+    // API bármiért nem elérhető (hálózati hiba, proxy, átmeneti Stripe-kiesés), az NE dönthesse le
+    // az egész alkalmazást; a Stripe-hoz kötött funkciók enélkül is jeleznek majd hibával, ha
+    // valóban szükség lenne rájuk.
+    try
+    {
+        var stripeOptions = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<StripeOptions>>().Value;
+        await StripeCatalogSync.EnsureAsync(db, stripeOptions);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"StripeCatalogSync: kihagyva, hiba történt: {ex.Message}");
+    }
 }
+
+// Az oldalszerkesztő korábban a saját (admin) wwwroot/uploads mappájába mentette a képeket a
+// publikus (foglalas) projekttel közös uploads mappa helyett — a korábban feltöltött fájlokat
+// egyszer át kell másolni oda, különben a régen mentett oldalak törött képekkel jelennek meg.
+LegacyUploadsMigration.Run(app.Environment, builder.Configuration);
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

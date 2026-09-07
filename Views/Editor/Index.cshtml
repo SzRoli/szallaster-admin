@@ -24,7 +24,8 @@
             "partnerId": @Model.WorkspaceId,
             "partnerSlug": @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string?)ViewBag.PartnerSlug)),
             "isPublished": @(Model.IsPublished ? "true" : "false"),
-            "pages": @Html.Raw((string)ViewBag.PagesJson)
+            "pages": @Html.Raw((string)ViewBag.PagesJson),
+            "baseUrl": @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string)ViewBag.PublicBaseUrl))
         }
     </script>
 
@@ -53,6 +54,7 @@
                     <button data-vp="100%" class="active">Asztali</button>
                     <button data-vp="768px">Tablet</button>
                     <button data-vp="390px">Mobil</button>
+                    <button data-vp="360px">Mobil S</button>
                 </div>
             </div>
             <div class="ed-preview-stage">

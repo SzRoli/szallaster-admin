@@ -4,6 +4,7 @@ using foglalas.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace foglalas.Controllers;
 
@@ -16,6 +17,8 @@ public class EditorController : Controller
     private readonly CurrentWorkspaceService _workspace;
     private readonly IActivityLogger _log;
     private readonly IWebHostEnvironment _env;
+    private readonly IConfiguration _config;
+    private readonly AppOptions _appOptions;
 
     private static readonly Dictionary<string, string> AllowedImages = new()
     {
@@ -24,7 +27,7 @@ public class EditorController : Controller
     };
     private const long MaxImageBytes = 5 * 1024 * 1024;
 
-    public EditorController(AppDbContext db, PageHtmlBuilder builder, SiteContentService siteContent, CurrentWorkspaceService workspace, IActivityLogger log, IWebHostEnvironment env)
+    public EditorController(AppDbContext db, PageHtmlBuilder builder, SiteContentService siteContent, CurrentWorkspaceService workspace, IActivityLogger log, IWebHostEnvironment env, IConfiguration config, IOptions<AppOptions> appOptions)
     {
         _db = db;
         _builder = builder;
@@ -32,6 +35,8 @@ public class EditorController : Controller
         _workspace = workspace;
         _log = log;
         _env = env;
+        _config = config;
+        _appOptions = appOptions.Value;
     }
 
     // Szerkesztő felület: bal oldalt paraméterek, jobb oldalt élő preview. A design
@@ -50,6 +55,11 @@ public class EditorController : Controller
         // A link-választóhoz: a partner többi oldala (a gombok/menüpontok ezekre mutathatnak),
         // és a partner vendéglink-azonosítója (ha van), hogy a linkek a szép URL-t kapják.
         ViewBag.PartnerSlug = await _db.Workspaces.Where(w => w.Id == workspaceId).Select(w => w.Slug).FirstOrDefaultAsync();
+        // A publikus portál (szallaster.hu) címe: az oldal itt szerkeszthető, de éles állapotban
+        // NEM ezen az admin domainen (admin.szallaster.hu), hanem a publikus (foglalas) projekten
+        // jelenik meg — az "Élő oldal" / publikálás utáni megnyitás ezért abszolút URL-t kell,
+        // hogy kapjon, különben a relatív útvonal tévesen az admin domainre navigálna.
+        ViewBag.PublicBaseUrl = (_appOptions.BaseUrl ?? "").TrimEnd('/');
         ViewBag.PagesJson = System.Text.Json.JsonSerializer.Serialize(await _db.Pages
             .Where(p => p.WorkspaceId == workspaceId)
             .OrderBy(p => p.Title)
@@ -132,8 +142,16 @@ public class EditorController : Controller
             return BadRequest(new { error = "Csak kép tölthető fel (jpg, png, webp, gif)." });
         }
 
-        var relDir = Path.Combine("uploads", $"w{workspaceId}");
-        var absDir = Path.Combine(_env.WebRootPath, relDir);
+        // A fájl a publikus (foglalas) projekttel KÖZÖS uploads mappába kerül (Uploads:RootPath),
+        // mert az oldal éles állapotban NEM ezen az admin domainen jelenik meg, hanem a publikus
+        // oldalon — ha csak a saját (admin) wwwroot-unkba mentenénk, a publikus oldal 404-et adna
+        // a képre. Lásd SettingsController.UploadEmailImage, ugyanez a minta.
+        var uploadsRoot = _config["Uploads:RootPath"];
+        if (string.IsNullOrWhiteSpace(uploadsRoot))
+            uploadsRoot = Path.Combine(_env.WebRootPath, "uploads");
+
+        var relDir = $"w{workspaceId}";
+        var absDir = Path.Combine(uploadsRoot, relDir);
         Directory.CreateDirectory(absDir);
 
         var name = $"{Guid.NewGuid():N}{ext}";
@@ -143,7 +161,7 @@ public class EditorController : Controller
             await file.CopyToAsync(stream);
         }
 
-        var url = "/" + relDir.Replace('\\', '/') + "/" + name;
+        var url = "/uploads/" + relDir + "/" + name;
         await _log.InfoAsync("EditorController.UploadImage", "Upload", $"Kép feltöltve: {url} ({file.Length} bájt).");
         return Json(new { url });
     }

@@ -40,6 +40,12 @@
     function bookingUrl() {
         return cfg.partnerSlug ? "/" + cfg.partnerSlug : "/s/" + cfg.partnerId + "/szallasok";
     }
+    // A szerkesztő maga az admin domainen fut (admin.szallaster.hu), de az oldal éles
+    // állapotban a publikus portálon (szallaster.hu) jelenik meg — új fület nyitva ezért
+    // abszolút URL kell, különben a relatív útvonal tévesen az admin domainre navigálna.
+    function liveUrl(slug) {
+        return (cfg.baseUrl || "") + pageUrl(slug);
+    }
 
     var PALETTES = [["forest", "Erdő"], ["lavender", "Levendula"], ["terracotta", "Terrakotta"], ["slate", "Pala"]];
     var HEAD_FONTS = ["Cormorant Garamond", "Playfair Display", "EB Garamond", "Marcellus"];
@@ -304,10 +310,35 @@
         bar.appendChild(tb("• —", function () { cmd("insertUnorderedList"); }, "Felsorolás"));
         bar.appendChild(tb("1. —", function () { cmd("insertOrderedList"); }, "Számozott lista"));
         bar.appendChild(tb("🔗", function () { var u = prompt("Link URL:"); if (u) cmd("createLink", normalizeUrl(u)); }, "Link"));
+        bar.appendChild(sep());
+        // Kép beszúrása a szöveg közé: a kurzor helyét a fájlválasztó megnyitása előtt
+        // elmentjük (a natív fájldialógus elveszi a fókuszt), feltöltés után oda illesztjük vissza.
+        var savedRange = null;
+        var imgInput = h("input"); imgInput.type = "file"; imgInput.accept = "image/*"; imgInput.style.display = "none";
+        var imgBtn = tb("🖼", function () {
+            var sel = window.getSelection();
+            if (sel.rangeCount && area.contains(sel.anchorNode)) savedRange = sel.getRangeAt(0).cloneRange();
+            imgInput.click();
+        }, "Kép beszúrása");
+        imgInput.addEventListener("change", async function () {
+            if (!imgInput.files[0]) return;
+            imgBtn.disabled = true;
+            try {
+                var url = await uploadImage(imgInput.files[0]);
+                area.focus();
+                var sel = window.getSelection();
+                sel.removeAllRanges();
+                if (savedRange) sel.addRange(savedRange);
+                document.execCommand("insertHTML", false, '<img src="' + url + '" alt="" style="max-width:100%;height:auto;display:block;margin:8px 0;">');
+                sync();
+            } catch (e) { alert("A kép feltöltése nem sikerült: " + e.message); }
+            imgBtn.disabled = false; imgInput.value = "";
+        });
+        bar.appendChild(imgBtn);
         bar.appendChild(tb("⌫", function () { cmd("removeFormat"); }, "Formázás törlése"));
         area.addEventListener("input", sync);
         area.addEventListener("blur", sync);
-        wrap.appendChild(bar); wrap.appendChild(area);
+        wrap.appendChild(bar); wrap.appendChild(area); wrap.appendChild(imgInput);
         return wrap;
     }
 
@@ -341,13 +372,23 @@
         return wrap;
     }
 
+    // Egyezzen a szerver oldali korláttal (EditorController.MaxImageBytes) — a kliens-oldali
+    // ellenőrzés azért kell, mert a méretkorlátot túllépő kérést a szerver (IIS/Kestrel) már a
+    // vezérlő lefutása előtt elutasítja, egy sima HTML hibaoldallal — a JSON-t váró kliens kód
+    // ekkor csak annyit tudna kiírni, hogy "hiba", a valódi ok (túl nagy fájl) nélkül.
+    var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
     async function uploadImage(fileObj) {
+        if (fileObj.size > MAX_IMAGE_BYTES) {
+            throw new Error("A kép túl nagy (" + (fileObj.size / 1024 / 1024).toFixed(1) + " MB) — legfeljebb 5 MB engedélyezett.");
+        }
         var fd = new FormData(); fd.append("file", fileObj);
         var res = await fetch("/Editor/UploadImage/" + cfg.pageId, {
             method: "POST", headers: { "RequestVerificationToken": token }, body: fd
         });
         if (!res.ok) {
-            var msg = "hiba"; try { msg = (await res.json()).error || msg; } catch (e) {}
+            var msg = res.status === 413 ? "A kép túl nagy a szerver számára." : "A feltöltés nem sikerült (hálózati vagy szerverhiba).";
+            try { msg = (await res.json()).error || msg; } catch (e) {}
             throw new Error(msg);
         }
         return (await res.json()).url;
@@ -727,7 +768,7 @@
             alert("Az oldal még nincs publikálva. Előbb kattints a Publikálás gombra, utána tudod élőben kipróbálni a linkeket/gombokat.");
             return;
         }
-        window.open(pageUrl(cfg.slug), "_blank");
+        window.open(liveUrl(cfg.slug), "_blank");
     });
 
     var published = cfg.isPublished;
@@ -746,20 +787,33 @@
             if (res.ok) {
                 published = (await res.json()).isPublished; refreshPubBtn();
                 setStatus(published ? "Publikálva ✓" : "Publikálás visszavonva", "#28a745");
-                if (published) window.open("/s/" + cfg.partnerId + "/" + cfg.slug, "_blank");
+                if (published) window.open(liveUrl(cfg.slug), "_blank");
             }
         } catch (e) { setStatus("Publikálás sikertelen", "#dc3545"); }
     });
 
+    // Előnézet-szélesség (asztali/tablet/mobil). FONTOS: nem maxWidth-et állítunk, hanem a
+    // tényleges szélességet — csak így kapja meg az oldal a valódi mobil viewportot (a media
+    // query-k a 390/360px-es szélességre reagálnak). A választást megjegyezzük.
+    var VP_KEY = "foglalas-editor-viewport";
+
+    function applyViewport(vp) {
+        var buttons = document.querySelectorAll(".ed-viewport-toggle button");
+        buttons.forEach(function (x) { x.classList.toggle("active", x.getAttribute("data-vp") === vp); });
+        frame.style.width = vp;
+        frame.style.maxWidth = "100%";
+        frame.classList.toggle("ed-device", vp !== "100%");
+        try { localStorage.setItem(VP_KEY, vp); } catch (e) { }
+    }
+
     document.querySelectorAll(".ed-viewport-toggle button").forEach(function (b) {
-        b.addEventListener("click", function () {
-            document.querySelectorAll(".ed-viewport-toggle button").forEach(function (x) { x.classList.remove("active"); });
-            b.classList.add("active");
-            frame.style.maxWidth = b.getAttribute("data-vp");
-        });
+        b.addEventListener("click", function () { applyViewport(b.getAttribute("data-vp")); });
     });
 
     // ---------- Indítás ----------
+    var savedVp = null;
+    try { savedVp = localStorage.getItem(VP_KEY); } catch (e) { }
+    applyViewport(savedVp && document.querySelector('.ed-viewport-toggle button[data-vp="' + savedVp + '"]') ? savedVp : "100%");
     buildPanel();
     renderPreview();
     setStatus("Betöltve", "#6c757d");

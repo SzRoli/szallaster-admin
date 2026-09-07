@@ -1,4 +1,4 @@
-using foglalas.Models;
+﻿using foglalas.Models;
 using static foglalas.Models.ChangeKind;
 
 namespace foglalas.Services;
@@ -13,7 +13,7 @@ namespace foglalas.Services;
 /// </summary>
 public static class ChangeLog
 {
-    public const string CurrentVersion = "0.24.0";
+    public const string CurrentVersion = "0.25.1";
 
     public static readonly IReadOnlyList<ReleaseNote> Releases = new List<ReleaseNote>
     {
@@ -316,6 +316,22 @@ public static class ChangeLog
             new(Changed, "A partnernaptár takarítási sávja mostantól ugyanabból a számításból jön, mint a takarító naptára — így a partner pontosan azt látja, ami a takarítónál is megjelenik. A nap-panel felirata is követi a beállítást („Érkezés előtt” / „Távozás után”)."),
             new(Changed, "A foglalás jóváhagyásakor a takarítási hossz mellé az időzítés és az eltolás is pillanatképként rögzül. A szabály későbbi módosítása így nem írja át a már legenerált — és a takarítónak esetleg már kiküldött — időpontokat."),
             new(Security, "A takarítói link kitalálhatatlan, véletlen tokenre épül, és SZÁNDÉKOSAN nem tartalmaz vendégadatot: se nevet, se elérhetőséget, se árat — csak az időpontot, a szállás címét és a vendégek számát. Az oldal noindex fejlécet kap, a link pedig bármikor újragenerálható, amivel a korábban kiadott cím azonnal érvényét veszti."),
+        }),
+        new("0.25.0", new DateOnly(2026, 9, 8), "Mobilbarát partner-oldalak", new List<ChangeItem>
+        {
+            new(Changed, "A szerkesztővel készült oldalak mostantól alapból reszponzívak: telefonon és tableten is olvasható, ép elrendezést adnak. A partnernek NINCS teendője vele — az oldalak minden megnyitáskor újra generálódnak, így minden korábban publikált oldal magától megújul."),
+            new(Changed, "A renderelő eddig kizárólag inline stílusokat írt ki, amiben fizikailag nem lehet képernyőméret-szabály (@media). Az elrendezés átkerült egy osztály-alapú stíluslapba (PageHtmlBuilder.PageChromeCss) — ez az egyetlen hely, ahol méret és térköz van, a színek/betűk pedig a téma CSS-változóiból jönnek. Az asztali megjelenés lényegében változatlan."),
+            new(Added, "Mobil menü: a fejléc telefonon hamburger gombbá alakul, a menüpontok egy koppintásra nyílnak. Ez a foglalási oldalakra is hat, mert azok ugyanezt a fejlécet ágyazzák be. A menü JavaScript nélkül működik."),
+            new(Fixed, "Kis kijelzőn (≈384px alatt) a „kép + szöveg” és a galéria rácsa szélesebb volt, mint a rendelkezésre álló hely, a kilógó tartalom pedig levágódott. Mostantól a kép+szöveg egy oszlopba rendeződik (a képpel elöl), a galéria pedig a kijelzőhöz igazodik."),
+            new(Fixed, "A szövegblokkba beillesztett képek, táblázatok és hosszú linkek nem lóghatnak ki többé az oldalból (a széles táblázat keskeny kijelzőn oldalra görgethető)."),
+            new(Fixed, "A Téma → Animációk kikapcsolása eddig üres oldalt eredményezett: a szekciókat elrejtő szabály kiment az oldalra, de a megjelenítő script nem — így semmi nem látszott belőlük. Animációk nélkül mostantól minden azonnal látható."),
+            new(Changed, "A hero (nyitókép) telefonon nem tölti ki az egész képernyőt, a címsorok és a törzsszöveg mobilra hangolt méretet kapnak, a gombok pedig egymás alatt, jól megnyomható méretben jelennek meg. A fix magasságú képek helyett arányos (4:3) képek jelennek meg keskeny kijelzőn, így nem vágódik le a fotók lényege."),
+            new(Added, "A szerkesztő előnézetében új „Mobil S” (360px) nézet a meglévő Asztali / Tablet / Mobil mellé, eszköz-kerettel; a választott nézet megjegyződik a következő szerkesztésre is. Az előnézet mostantól valódi mobil-szélességet állít be, tehát pontosan azt mutatja, amit a vendég lát."),
+        }),
+        new("0.25.1", new DateOnly(2026, 9, 8), "Vendégportál – takarítás-átállás utójavítás", new List<ChangeItem>
+        {
+            new(Fixed, "A vendégportál (szallaster.hu) szállás- és foglalási oldalai hibaüzenettel álltak le („Invalid column name 'CleanerEmail'…”). A takarítás áthelyezése a naptár-szabályról a szálláshelyre az adatbázisban megtörtént, a portál adatmodellje viszont még a közben törölt oszlopokat kérte le. A portál modellje követi az adminét: a takarítás a szálláshelyen él."),
+            new(Changed, "A portálon a takarítási hossz is a szálláshelyről jön (szoba-felülbírálás → szálláshely → 120 perc), így az új foglalásra mentett takarítási pillanatkép ugyanazt az értéket rögzíti, amit a partner az adminban beállított."),
         }),
     };
 }

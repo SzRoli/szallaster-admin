@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using foglalas.Models;
@@ -10,6 +10,12 @@ namespace foglalas.Services;
 /// lábléc) és az adott oldal saját szekcióiból (PageContent) épít HTML-t.
 /// Ezt hívja a publikus oldal (output cache-sel) ÉS a szerkesztő élő preview-ja is,
 /// így a kettő soha nem csúszik el egymástól.
+///
+/// FONTOS – reszponzivitás: a méretezés/elrendezés NEM inline style-ban van, hanem a
+/// <see cref="PageChromeCss"/> stíluslapban, osztályokra (fg-*) kötve — inline stílusban
+/// ugyanis nem lehet @media query, és az inline mindent felülír. A színek/betűk a téma
+/// CSS-változóiból jönnek (<see cref="ThemeCssVars"/>), így ugyanaz a stíluslap érvényes a
+/// generált oldalon és a foglalási felületen (lásd _PublicLayout.cshtml) is.
 /// </summary>
 public class PageHtmlBuilder
 {
@@ -37,9 +43,15 @@ public class PageHtmlBuilder
         sb.Append("<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">");
         sb.Append("<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>");
         sb.Append("<link href=\"https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=EB+Garamond:wght@400;500;600&family=Marcellus&family=Jost:wght@300;400;500&family=Poppins:wght@300;400;500&family=Mulish:wght@300;400;500&display=swap\" rel=\"stylesheet\">");
-        sb.Append("<style>*{box-sizing:border-box}html,body{margin:0}a{text-decoration:none}");
-        sb.Append("@keyframes kenburns{from{transform:scale(1)}to{transform:scale(1.12)}}");
-        sb.Append("[data-anim]{opacity:0}[data-anim].in{opacity:1}</style></head><body>");
+        sb.Append("<style>");
+        sb.Append(BaseCss);
+        // FONTOS: az elrejtő szabály CSAK akkor mehet ki, ha az animációs script is kimegy —
+        // az teszi vissza láthatóra az elemeket. Enélkül (Téma → Animációk kikapcsolva) az egész
+        // oldal láthatatlan maradna, hiszen a data-anim jelöléseket a szekciók így is megkapják.
+        if (includeAnimations) sb.Append("[data-anim]{opacity:0}[data-anim].in{opacity:1}");
+        sb.Append(ThemeCssVars(site));
+        sb.Append(PageChromeCss);
+        sb.Append("</style></head><body>");
         sb.Append(body);
         if (includeAnimations) sb.Append(AnimationScript());
         if (editMode) sb.Append(EditModeScript());
@@ -53,7 +65,7 @@ public class PageHtmlBuilder
         var t = ResolveTheme(site.Theme);
         var sb = new StringBuilder();
 
-        sb.Append($"<div style=\"font-family:{Css(t.BodyFont)},sans-serif;color:{t.Text};background:{t.Bg};min-height:100vh;overflow-x:hidden;\">");
+        sb.Append("<div class=\"fg-page\">");
 
         sb.Append(BuildHeader(site, t));
 
@@ -117,26 +129,149 @@ public class PageHtmlBuilder
         return sb.ToString();
     }
 
+    // ---------- Stíluslap ----------
+
+    /// <summary>Alap-reset — csak a builder saját, önálló dokumentumába kerül.</summary>
+    private const string BaseCss =
+        "*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}html,body{margin:0}" +
+        "a{text-decoration:none}img,video{max-width:100%}" +
+        "@keyframes kenburns{from{transform:scale(1)}to{transform:scale(1.12)}}";
+
+    /// <summary>
+    /// A partner-oldal teljes elrendezése (fg-* osztályok) — EZ AZ EGYETLEN hely, ahol méret,
+    /// térköz és töréspont van. A generált dokumentum beágyazva kapja meg, a foglalási felület
+    /// pedig a _PublicLayout.cshtml-ből (mert az a fejlécet/láblécet beágyazva jeleníti meg).
+    /// Töréspontok: 860px (kép+szöveg egy oszlopba), 820px (fejléc → hamburger), 600px (telefon).
+    /// </summary>
+    public const string PageChromeCss = """
+        .fg-page{font-family:var(--pub-body-font);color:var(--pub-text);background:var(--pub-bg);min-height:100vh;overflow-x:hidden}
+        .fg-c{max-width:1180px;margin:0 auto;padding:0 32px}
+        .fg-c.fg-narrow{max-width:820px}
+        .fg-sec{padding:60px 0;background:var(--pub-bg)}
+        .fg-h2{font-family:var(--pub-head-font);color:var(--pub-heading);font-weight:600;margin:0 0 24px}
+        .fg-body{font-weight:300;font-size:clamp(15.5px,4vw,17px);line-height:1.8;color:var(--pub-text);overflow-wrap:break-word}
+        .fg-body img{max-width:100%;height:auto}
+        .fg-body table{display:block;width:max-content;max-width:100%;overflow-x:auto}
+        .fg-body iframe,.fg-body video{max-width:100%}
+
+        /* Fejléc */
+        .fg-hd{position:sticky;top:0;z-index:50;background:var(--pub-primary);color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.08)}
+        .fg-hd-in{max-width:1240px;margin:0 auto;padding:14px 32px;display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+        .fg-brand{line-height:1;margin-right:8px}
+        .fg-brand b{display:block;font-family:var(--pub-head-font);font-size:20px;font-weight:600;letter-spacing:.14em}
+        .fg-brand i{display:block;font-style:normal;font-size:12px;font-weight:300;letter-spacing:.24em;opacity:.85;text-transform:lowercase}
+        .fg-nav{display:flex;align-items:center;gap:26px;flex-wrap:wrap;flex:1}
+        .fg-nav a{color:#fff;font-size:15px;letter-spacing:.02em}
+        .fg-nav .fg-cta{margin-left:auto;font-weight:500;letter-spacing:.14em}
+        .fg-menu-cb{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+        .fg-burger{display:none;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:44px;height:44px;margin:0 0 0 auto;cursor:pointer}
+        .fg-burger span{display:block;width:24px;height:2px;background:#fff;border-radius:2px}
+
+        /* Hero */
+        .fg-hero{position:relative;min-height:620px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+        .fg-hero-bg{position:absolute;inset:0;background-color:var(--pub-bg-alt);background-size:cover;background-position:center}
+        .fg-hero-ov{position:absolute;inset:0;background:linear-gradient(rgba(25,35,25,.32),rgba(25,35,25,.42))}
+        .fg-hero-in{position:relative;text-align:center;color:#fff;padding:80px 24px;max-width:920px}
+        .fg-hero h1{font-family:var(--pub-head-font);font-weight:600;font-size:clamp(30px,7vw,76px);line-height:1.05;margin:0 0 22px;text-shadow:0 2px 22px rgba(0,0,0,.35)}
+        .fg-hero p{font-weight:300;font-size:clamp(15px,4vw,22px);line-height:1.6;margin:0 auto 40px;max-width:620px;text-shadow:0 1px 12px rgba(0,0,0,.35)}
+        .fg-hero-btns{display:flex;gap:20px;justify-content:center;flex-wrap:wrap}
+        .fg-btn{display:inline-block;background:var(--pub-primary);color:#fff;font-size:15px;font-weight:500;letter-spacing:.14em;padding:18px 40px;border-radius:var(--pub-radius);box-shadow:0 8px 28px rgba(0,0,0,.28);text-align:center}
+
+        /* Szöveg */
+        .fg-rt-h{font-size:clamp(26px,5.4vw,46px)}
+
+        /* Kép + szöveg */
+        .fg-it{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+        .fg-it-h{font-size:clamp(24px,5vw,40px);margin:0 0 20px}
+        .fg-it-img{height:360px;overflow:hidden;border-radius:var(--pub-radius)}
+        .fg-it-img img{display:block;width:100%;height:100%;object-fit:cover}
+        .fg-it-ph{height:360px;background:var(--pub-bg-alt);border-radius:var(--pub-radius);display:flex;align-items:center;justify-content:center;color:var(--pub-accent)}
+
+        /* Galéria */
+        .fg-gal-sec{padding:72px 0}
+        .fg-gal-h{text-align:center;font-size:clamp(27px,5.6vw,50px);margin:0 0 18px}
+        .fg-gal-intro{text-align:center;max-width:680px;margin:0 auto 40px;font-weight:300;font-size:clamp(15px,3.6vw,16px);line-height:1.75;color:var(--pub-accent)}
+        .fg-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:18px}
+        .fg-gal-item{height:280px;overflow:hidden;border-radius:var(--pub-radius);background:var(--pub-bg-alt)}
+        .fg-gal-item img{display:block;width:100%;height:100%;object-fit:cover}
+
+        /* Kiemelt sáv */
+        .fg-band{background:var(--pub-primary);color:#fff;padding:70px 32px;text-align:center}
+        .fg-band p{font-family:var(--pub-head-font);font-weight:500;font-size:clamp(22px,5vw,40px);line-height:1.3;margin:0 auto 30px;max-width:920px}
+        .fg-band-cta{display:inline-block;background:#fff;color:var(--pub-primary);font-size:15px;font-weight:500;letter-spacing:.14em;padding:15px 40px;border-radius:var(--pub-radius)}
+
+        /* Lábléc */
+        .fg-ft{background:var(--pub-primary);color:#fff;padding:48px 32px}
+        .fg-ft-in{max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between}
+        .fg-ft-brand{font-family:var(--pub-head-font);font-size:22px;font-weight:600;letter-spacing:.14em}
+        .fg-ft-nav{display:flex;gap:22px;flex-wrap:wrap}
+        .fg-ft-nav a{color:#fff;opacity:.85;font-size:14px}
+        .fg-ft-copy{font-size:13px;opacity:.7}
+
+        /* --- Tablet: a kép+szöveg egy oszlopba, a kép elöl --- */
+        @media (max-width:860px){
+          .fg-it{grid-template-columns:1fr;gap:28px}
+          .fg-it-media{order:-1}
+          .fg-it-img{height:auto}
+          .fg-it-img img{height:auto;aspect-ratio:4/3}
+          .fg-it-ph{height:auto;aspect-ratio:4/3}
+        }
+
+        /* --- Fejléc: hamburger menü (JS nélkül, checkbox-fogással) --- */
+        @media (max-width:820px){
+          .fg-hd-in{padding:10px 16px;gap:12px}
+          .fg-brand b{font-size:17px}
+          .fg-brand i{font-size:10px;letter-spacing:.18em}
+          .fg-burger{display:flex}
+          .fg-nav{display:none;order:3;flex-basis:100%;flex-direction:column;align-items:stretch;gap:0}
+          .fg-menu-cb:checked ~ .fg-nav{display:flex}
+          .fg-nav a{display:flex;align-items:center;min-height:44px;font-size:16px;border-top:1px solid rgba(255,255,255,.18)}
+          .fg-nav .fg-cta{margin-left:0}
+        }
+
+        /* --- Telefon --- */
+        @media (max-width:600px){
+          .fg-c{padding:0 18px}
+          .fg-sec{padding:44px 0}
+          .fg-gal-sec{padding:48px 0}
+          .fg-hero{min-height:min(620px,72vh);min-height:min(620px,72svh)}
+          .fg-hero-in{padding:56px 18px}
+          .fg-hero p{margin-bottom:28px}
+          .fg-hero-btns{gap:12px}
+          .fg-hero-btns .fg-btn{width:min(100%,320px);padding:15px 24px;letter-spacing:.1em}
+          .fg-gal{gap:12px}
+          .fg-gal-item{height:auto;min-height:150px}
+          .fg-gal-item img{height:auto;aspect-ratio:4/3}
+          .fg-band{padding:48px 18px}
+          .fg-ft{padding:36px 18px}
+          .fg-ft-in{flex-direction:column;text-align:center;gap:16px}
+          .fg-ft-nav{justify-content:center}
+        }
+        """;
+
     // ---------- Fejléc / menü ----------
 
     private string BuildHeader(SiteContent c, Theme t)
     {
         var sb = new StringBuilder();
-        sb.Append($"<header style=\"position:sticky;top:0;z-index:50;background:{t.Primary};color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.08);\">");
-        sb.Append("<div style=\"max-width:1240px;margin:0 auto;padding:14px 32px;display:flex;align-items:center;gap:28px;flex-wrap:wrap;\">");
+        sb.Append("<header class=\"fg-hd\"><div class=\"fg-hd-in\">");
 
-        sb.Append($"<div style=\"line-height:1;margin-right:8px;\"><div style=\"font-family:{Css(t.HeadFont)},serif;font-size:20px;font-weight:600;letter-spacing:.14em;\">{H(c.Brand.Name)}</div>");
+        sb.Append($"<div class=\"fg-brand\"><b>{H(c.Brand.Name)}</b>");
         if (!string.IsNullOrWhiteSpace(c.Brand.Sub))
-            sb.Append($"<div style=\"font-size:12px;font-weight:300;letter-spacing:.24em;opacity:.85;text-transform:lowercase;\">{H(c.Brand.Sub)}</div>");
+            sb.Append($"<i>{H(c.Brand.Sub)}</i>");
         sb.Append("</div>");
 
-        sb.Append("<nav style=\"display:flex;align-items:center;gap:26px;flex-wrap:wrap;flex:1;\">");
-        foreach (var m in c.Menu)
-            sb.Append($"<a href=\"{H(Url(m.Href))}\" style=\"color:#fff;font-size:15px;letter-spacing:.02em;\">{H(m.Label)}</a>");
-        sb.Append("</nav>");
+        // Mobil menü: checkbox + label. A fejléc a foglalási oldalakon is megjelenik, ahol a
+        // builder scriptjei NEM futnak — ezért a nyitás/zárás tisztán CSS-ből működik.
+        sb.Append("<input type=\"checkbox\" id=\"fg-menu\" class=\"fg-menu-cb\">");
+        sb.Append("<label for=\"fg-menu\" class=\"fg-burger\" aria-label=\"Menü\"><span></span><span></span><span></span></label>");
 
+        sb.Append("<nav class=\"fg-nav\">");
+        foreach (var m in c.Menu)
+            sb.Append($"<a href=\"{H(Url(m.Href))}\">{H(m.Label)}</a>");
         if (!string.IsNullOrWhiteSpace(c.CtaLabel))
-            sb.Append($"<a href=\"{H(Url(c.CtaHref))}\" style=\"color:#fff;font-size:15px;font-weight:500;letter-spacing:.14em;\">{H(c.CtaLabel)}</a>");
+            sb.Append($"<a class=\"fg-cta\" href=\"{H(Url(c.CtaHref))}\">{H(c.CtaLabel)}</a>");
+        sb.Append("</nav>");
 
         sb.Append("</div></header>");
         return sb.ToString();
@@ -163,20 +298,19 @@ public class PageHtmlBuilder
     private string BuildHero(Section s, Data d, Theme t)
     {
         var img = d.Str("imageUrl");
-        var bg = string.IsNullOrEmpty(img)
-            ? $"background:{t.BgAlt};"
-            : $"background-image:url('{Css(Url(img))}');background-size:cover;background-position:center;";
+        // Az egyetlen tartalomfüggő inline stílus az egész oldalon: a hero háttérképe.
+        var bg = string.IsNullOrEmpty(img) ? "" : $" style=\"background-image:url('{Css(Url(img))}')\"";
         var sb = new StringBuilder();
-        sb.Append("<section style=\"position:relative;min-height:620px;display:flex;align-items:center;justify-content:center;overflow:hidden;\">");
-        sb.Append($"<div data-kenburns style=\"position:absolute;inset:0;{bg}\"></div>");
-        sb.Append("<div style=\"position:absolute;inset:0;background:linear-gradient(rgba(25,35,25,.32),rgba(25,35,25,.42));\"></div>");
-        sb.Append("<div style=\"position:relative;text-align:center;color:#fff;padding:80px 24px;max-width:920px;\">");
-        sb.Append($"<h1 {Anim(s)} style=\"font-family:{Css(t.HeadFont)},serif;font-weight:600;font-size:clamp(42px,6vw,76px);line-height:1.05;margin:0 0 22px;text-shadow:0 2px 22px rgba(0,0,0,.35);\">{H(d.Str("title"))}</h1>");
+        sb.Append("<section class=\"fg-hero\">");
+        sb.Append($"<div class=\"fg-hero-bg\" data-kenburns{bg}></div>");
+        sb.Append("<div class=\"fg-hero-ov\"></div>");
+        sb.Append("<div class=\"fg-hero-in\">");
+        sb.Append($"<h1 {Anim(s)}>{H(d.Str("title"))}</h1>");
         if (!string.IsNullOrWhiteSpace(d.Str("subtitle")))
-            sb.Append($"<p {Anim(s)} style=\"font-weight:300;font-size:clamp(17px,2vw,22px);line-height:1.6;margin:0 auto 40px;max-width:620px;text-shadow:0 1px 12px rgba(0,0,0,.35);\">{H(d.Str("subtitle"))}</p>");
-        sb.Append("<div style=\"display:flex;gap:20px;justify-content:center;flex-wrap:wrap;\">");
+            sb.Append($"<p {Anim(s)}>{H(d.Str("subtitle"))}</p>");
+        sb.Append("<div class=\"fg-hero-btns\">");
         foreach (var b in d.List("buttons"))
-            sb.Append($"<a {Anim(s)} href=\"{H(Url(b.Str("href")))}\" style=\"display:inline-block;background:{t.Primary};color:#fff;font-size:15px;font-weight:500;letter-spacing:.14em;padding:18px 40px;border-radius:{t.Radius};box-shadow:0 8px 28px rgba(0,0,0,.28);\">{H(b.Str("label"))}</a>");
+            sb.Append($"<a class=\"fg-btn\" {Anim(s)} href=\"{H(Url(b.Str("href")))}\">{H(b.Str("label"))}</a>");
         sb.Append("</div></div></section>");
         return sb.ToString();
     }
@@ -184,11 +318,11 @@ public class PageHtmlBuilder
     private string BuildRichText(Section s, Data d, Theme t)
     {
         var sb = new StringBuilder();
-        sb.Append($"<section style=\"padding:60px 0;background:{t.Bg};\"><div style=\"max-width:820px;margin:0 auto;padding:0 32px;\">");
+        sb.Append("<section class=\"fg-sec\"><div class=\"fg-c fg-narrow\">");
         if (!string.IsNullOrWhiteSpace(d.Str("heading")))
-            sb.Append($"<h2 {Anim(s)} style=\"font-family:{Css(t.HeadFont)},serif;color:{t.Heading};font-weight:600;font-size:clamp(32px,4vw,46px);margin:0 0 24px;\">{H(d.Str("heading"))}</h2>");
+            sb.Append($"<h2 class=\"fg-h2 fg-rt-h\" {Anim(s)}>{H(d.Str("heading"))}</h2>");
         // A richText tartalom szándékosan HTML (a partner saját HTML-editorából).
-        sb.Append($"<div {Anim(s)} style=\"font-weight:300;font-size:17px;line-height:1.8;color:{t.Text};\">{d.Raw("html")}</div>");
+        sb.Append($"<div class=\"fg-body\" {Anim(s)}>{d.Raw("html")}</div>");
         sb.Append("</div></section>");
         return sb.ToString();
     }
@@ -198,34 +332,37 @@ public class PageHtmlBuilder
         var imgRight = d.Str("imageSide") != "left";
         var img = d.Str("imageUrl");
         var imgHtml = string.IsNullOrEmpty(img)
-            ? $"<div style=\"height:360px;background:{t.BgAlt};border-radius:{t.Radius};display:flex;align-items:center;justify-content:center;color:{t.Accent};\">kép</div>"
-            : $"<div data-zoom style=\"height:360px;overflow:hidden;border-radius:{t.Radius};\"><img src=\"{H(Url(img))}\" style=\"width:100%;height:100%;object-fit:cover;\"></div>";
+            ? "<div class=\"fg-it-ph\">kép</div>"
+            : $"<div class=\"fg-it-img\" data-zoom><img src=\"{H(Url(img))}\" alt=\"\"></div>";
         var textHtml = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(d.Str("heading")))
-            textHtml.Append($"<h2 style=\"font-family:{Css(t.HeadFont)},serif;color:{t.Heading};font-weight:600;font-size:clamp(28px,3.4vw,40px);margin:0 0 20px;\">{H(d.Str("heading"))}</h2>");
-        textHtml.Append($"<div style=\"font-weight:300;font-size:17px;line-height:1.8;color:{t.Text};\">{d.Raw("html")}</div>");
+            textHtml.Append($"<h2 class=\"fg-h2 fg-it-h\">{H(d.Str("heading"))}</h2>");
+        textHtml.Append($"<div class=\"fg-body\">{d.Raw("html")}</div>");
 
-        var col1 = imgRight ? textHtml.ToString() : imgHtml;
-        var col2 = imgRight ? imgHtml : textHtml.ToString();
-        return $"<section style=\"padding:60px 0;background:{t.Bg};\"><div style=\"max-width:1180px;margin:0 auto;padding:0 32px;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:48px;align-items:center;\"><div {Anim(s)}>{col1}</div><div {Anim(s)}>{col2}</div></div></section>";
+        // A kép mindig a fg-it-media oszlopba kerül: mobilon (egy oszlopnál) ez megy előre,
+        // asztalon a DOM-sorrend adja a bal/jobb oldalt (imageSide).
+        var media = $"<div class=\"fg-it-media\" {Anim(s)}>{imgHtml}</div>";
+        var text = $"<div class=\"fg-it-text\" {Anim(s)}>{textHtml}</div>";
+        var cols = imgRight ? text + media : media + text;
+        return $"<section class=\"fg-sec\"><div class=\"fg-c fg-it\">{cols}</div></section>";
     }
 
     private string BuildGallery(Section s, Data d, Theme t)
     {
         var sb = new StringBuilder();
-        sb.Append($"<section style=\"padding:72px 0;background:{t.Bg};\"><div style=\"max-width:1180px;margin:0 auto;padding:0 32px;\">");
+        sb.Append("<section class=\"fg-sec fg-gal-sec\"><div class=\"fg-c\">");
         if (!string.IsNullOrWhiteSpace(d.Str("heading")))
-            sb.Append($"<h2 {Anim(s)} style=\"text-align:center;font-family:{Css(t.HeadFont)},serif;color:{t.Heading};font-weight:600;font-size:clamp(34px,4.4vw,50px);margin:0 0 18px;\">{H(d.Str("heading"))}</h2>");
+            sb.Append($"<h2 class=\"fg-h2 fg-gal-h\" {Anim(s)}>{H(d.Str("heading"))}</h2>");
         if (!string.IsNullOrWhiteSpace(d.Str("intro")))
-            sb.Append($"<p {Anim(s)} style=\"text-align:center;max-width:680px;margin:0 auto 40px;font-weight:300;font-size:16px;line-height:1.75;color:{t.Accent};\">{H(d.Str("intro"))}</p>");
-        sb.Append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;\">");
+            sb.Append($"<p class=\"fg-gal-intro\" {Anim(s)}>{H(d.Str("intro"))}</p>");
+        sb.Append("<div class=\"fg-gal\">");
         foreach (var g in d.List("images"))
         {
             var url = g.Str("url");
             if (string.IsNullOrEmpty(url))
-                sb.Append($"<div {Anim(s)} style=\"height:280px;background:{t.BgAlt};border-radius:{t.Radius};\"></div>");
+                sb.Append($"<div class=\"fg-gal-item\" {Anim(s)}></div>");
             else
-                sb.Append($"<div {Anim(s)} data-zoom style=\"height:280px;overflow:hidden;border-radius:{t.Radius};\"><img src=\"{H(Url(url))}\" style=\"width:100%;height:100%;object-fit:cover;\"></div>");
+                sb.Append($"<div class=\"fg-gal-item\" {Anim(s)} data-zoom><img src=\"{H(Url(url))}\" alt=\"\"></div>");
         }
         sb.Append("</div></div></section>");
         return sb.ToString();
@@ -234,10 +371,10 @@ public class PageHtmlBuilder
     private string BuildBand(Section s, Data d, Theme t)
     {
         var sb = new StringBuilder();
-        sb.Append($"<section style=\"background:{t.Primary};color:#fff;padding:70px 32px;text-align:center;\">");
-        sb.Append($"<p {Anim(s, "scale")} style=\"font-family:{Css(t.HeadFont)},serif;font-weight:500;font-size:clamp(26px,3.4vw,40px);line-height:1.3;margin:0 auto 30px;max-width:920px;\">{H(d.Str("text"))}</p>");
+        sb.Append("<section class=\"fg-band\">");
+        sb.Append($"<p {Anim(s, "scale")}>{H(d.Str("text"))}</p>");
         if (!string.IsNullOrWhiteSpace(d.Str("ctaLabel")))
-            sb.Append($"<a {Anim(s)} href=\"{H(Url(d.Str("ctaHref")))}\" style=\"display:inline-block;background:#fff;color:{t.Primary};font-size:15px;font-weight:500;letter-spacing:.14em;padding:15px 40px;border-radius:{t.Radius};\">{H(d.Str("ctaLabel"))}</a>");
+            sb.Append($"<a class=\"fg-band-cta\" {Anim(s)} href=\"{H(Url(d.Str("ctaHref")))}\">{H(d.Str("ctaLabel"))}</a>");
         sb.Append("</section>");
         return sb.ToString();
     }
@@ -247,17 +384,17 @@ public class PageHtmlBuilder
     private string BuildFooter(SiteContent c, Theme t)
     {
         var sb = new StringBuilder();
-        sb.Append($"<footer style=\"background:{t.Primary};color:#fff;padding:48px 32px;\"><div style=\"max-width:1180px;margin:0 auto;display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;\">");
-        sb.Append($"<div style=\"font-family:{Css(t.HeadFont)},serif;font-size:22px;font-weight:600;letter-spacing:.14em;\">{H(c.Brand.Name)}</div>");
+        sb.Append("<footer class=\"fg-ft\"><div class=\"fg-ft-in\">");
+        sb.Append($"<div class=\"fg-ft-brand\">{H(c.Brand.Name)}</div>");
         if (c.Footer.ShowMenu)
         {
-            sb.Append("<nav style=\"display:flex;gap:22px;flex-wrap:wrap;\">");
+            sb.Append("<nav class=\"fg-ft-nav\">");
             foreach (var m in c.Menu)
-                sb.Append($"<a href=\"{H(Url(m.Href))}\" style=\"color:#fff;opacity:.85;font-size:14px;\">{H(m.Label)}</a>");
+                sb.Append($"<a href=\"{H(Url(m.Href))}\">{H(m.Label)}</a>");
             sb.Append("</nav>");
         }
         var copy = string.IsNullOrWhiteSpace(c.Footer.Copyright) ? $"© {DateTime.Now.Year} {c.Brand.Name}" : c.Footer.Copyright!;
-        sb.Append($"<div style=\"font-size:13px;opacity:.7;\">{H(copy)}</div>");
+        sb.Append($"<div class=\"fg-ft-copy\">{H(copy)}</div>");
         sb.Append("</div></footer>");
         return sb.ToString();
     }

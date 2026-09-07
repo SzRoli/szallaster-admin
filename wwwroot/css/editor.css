@@ -129,3 +129,7 @@ body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; b
 .ed-viewport-toggle button.active { background: var(--ed-accent); border-color: var(--ed-accent); color: #fff; }
 .ed-preview-stage { flex: 1; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 14px; }
 #previewFrame { width: 100%; height: 100%; background: #fff; border: 0; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+/* Keskeny (tablet/mobil) előnézet: eszköz-keret, hogy látszódjon, meddig ér a képernyő.
+   Outline-t használunk border helyett, mert az nem venne el a beállított viewport-szélességből. */
+#previewFrame.ed-device { flex: none; border-radius: 16px; outline: 7px solid #11151c;
+    box-shadow: 0 10px 40px rgba(0,0,0,.55); }
