@@ -1,0 +1,55 @@
+@using foglalas.Services
+@{
+    ViewData["Title"] = "Email sablonok";
+    var custom = (Dictionary<EmailTemplateType, EmailTemplate>)ViewBag.Custom;
+}
+
+<nav class="small mb-2"><a asp-action="Index">‹ Vissza a beállításokhoz</a></nav>
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Email sablonok</h1>
+        <div class="sub">Ezek az emailek mennek ki a vendégeknek a foglalási folyamat során. Ha nem szabod testre, a beépített alapértelmezett szöveg megy ki.</div>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+
+<div class="row g-3">
+    @foreach (EmailTemplateType type in Enum.GetValues<EmailTemplateType>())
+    {
+        var isCustom = custom.ContainsKey(type);
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6">@Labels.Of(type)</h2>
+                    <p class="small text-muted mb-2">
+                        @(type switch
+                        {
+                            EmailTemplateType.BookingReceived => "Akkor megy ki, amikor a vendég leadja a foglalást (még jóváhagyás előtt).",
+                            EmailTemplateType.BookingConfirmed => "Akkor megy ki, amikor jóváhagyod a foglalást.",
+                            EmailTemplateType.BookingRejected => "Akkor megy ki, ha elutasítod a foglalást — az indoklásoddal együtt.",
+                            EmailTemplateType.ReviewRequest => "Akkor megy ki, amikor a vendég tartózkodása véget ért — csak jóváhagyott, le nem mondott foglalásra.",
+                            EmailTemplateType.CleaningReminder => "Akkor megy ki a TAKARÍTÓNAK (nem a vendégnek), a takarítás kezdete előtt — a naptár-szabályban beállított idővel.",
+                            _ => ""
+                        })
+                    </p>
+                    <span class="badge @(isCustom ? "bg-primary" : "bg-secondary")">@(isCustom ? "Testreszabott" : "Alapértelmezett")</span>
+                </div>
+                <div class="card-footer bg-white d-flex gap-2">
+                    <a asp-action="EmailEdit" asp-route-type="@type" class="btn btn-sm btn-outline-primary">Szerkesztés</a>
+                    @if (isCustom)
+                    {
+                        <form asp-action="ResetEmail" method="post" class="ms-auto"
+                              onsubmit="return confirm('Visszaállítod az alapértelmezett sablont?');">
+                            <input type="hidden" name="type" value="@type" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Alapértelmezett</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>

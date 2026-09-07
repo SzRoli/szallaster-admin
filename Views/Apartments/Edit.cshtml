@@ -1,0 +1,692 @@
+@using foglalas.Services
+@model ApartmentEditVm
+@{
+    ViewData["Title"] = Model.Type == ApartmentType.Apartmanhaz
+        ? (Model.Id == 0 ? "Új Apartmanház" : $"Apartmanház szerkesztése – {Model.Name}")
+        : (Model.Id == 0 ? "Új szoba" : $"Szoba szerkesztése – {Model.Name}");
+    var monthNames = new[] { "", "Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December" };
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">@ViewData["Title"]</h1>
+        <div class="sub">@(Model.Type == ApartmentType.Apartmanhaz ? "A teljes Apartmanház részleteit, helyiségeit, ágyait, árait és szabályait állíthatod be." : "A szoba megnevezését, leírását, ágyait, képeit, szolgáltatásait és árait állíthatod be.")</div>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+<form asp-action="Save" method="post" id="apartmentForm" enctype="multipart/form-data">
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="PriceRuleId" />
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+    <input type="hidden" asp-for="Type" id="accommodationType" />
+    <input type="hidden" asp-for="PropertyId" />
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Alapadatok</div>
+                <div class="card-body row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label" asp-for="Name">Név</label>
+                        <input asp-for="Name" class="form-control" placeholder="pl. Levendula szoba" />
+                        <span asp-validation-for="Name" class="text-danger small"></span>
+                    </div>
+                    <div class="col-md-4 d-flex align-items-center">
+                        <div class="small text-muted mt-3">Típus: <strong>@Labels.Of(Model.Type)</strong></div>
+                    </div>
+                    @if (Model.Type == ApartmentType.Apartmanhaz)
+                    {
+                        <div class="col-md-4 d-flex align-items-center">
+                            <div class="form-check form-switch mt-4">
+                                <input asp-for="OffersBabyCot" class="form-check-input" type="checkbox" />
+                                <label asp-for="OffersBabyCot" class="form-check-label">Kiságy kérhető</label>
+                            </div>
+                        </div>
+                    }
+                    <div class="col-md-4">
+                        <label class="form-label" asp-for="UnitCount">Darabszám <span class="text-muted small">— hány egység foglalható</span></label>
+                        <input asp-for="UnitCount" type="number" min="1" max="500" class="form-control" />
+                        <div class="form-text">Ennyi foglalható belőle egyszerre, egy időszakra.</div>
+                    </div>
+                    <div class="col-md-4 d-flex align-items-center">
+                        <div class="form-check form-switch mt-4">
+                            <input asp-for="IsActive" class="form-check-input" type="checkbox" />
+                            <label asp-for="IsActive" class="form-check-label">Aktív (foglalható)</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" asp-for="ShortDescription">Rövid leírás (lista-nézethez)</label>
+                        <input asp-for="ShortDescription" class="form-control" placeholder="1-2 mondatos ajánló" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" asp-for="Description">Részletes leírás</label>
+                        <textarea asp-for="Description" class="form-control" rows="6" placeholder="A publikus oldalon megjelenő nagy leírás"></textarea>
+                    </div>
+                    <div class="col-12" id="layoutDescriptionBlock">
+                        <label class="form-label" asp-for="LayoutDescription">Elrendezés és helyiségek</label>
+                        <textarea asp-for="LayoutDescription" class="form-control" rows="5"
+                                  placeholder="Pl. 2 hálószoba: az elsőben 1 franciaágy, a másodikban 2 egyszemélyes ágy; nappali kanapéággyal; külön konyha hűtővel, mikróval és kávéfőzővel."></textarea>
+                        <div class="form-text">Vendégháznál, apartmanháznál, faháznál és nyaralónál itt részletezheted a hálókat, nappalit és a konyhát.</div>
+                    </div>
+                    @if (Model.Type == ApartmentType.Apartmanhaz)
+                    {
+                        <div class="col-12">
+                            <label class="form-label" asp-for="HouseRules">Házirend</label>
+                            <textarea asp-for="HouseRules" class="form-control" rows="5" placeholder="Pl. csendes időszak, dohányzás, kisállat, érkezés és távozás szabályai."></textarea>
+                            <div class="form-text">Ez a házirend az egész Apartmanház foglalásánál jelenik meg.</div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-4 d-none" id="apartmentSpacesCard">
+                <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                    <span>Apartmanház helyiségei</span>
+                    <span class="text-muted small">Tetszőleges számú helyiség adható hozzá</span>
+                </div>
+                <div class="card-body">
+                    <div id="spaceRows">
+                        @for (var i = 0; i < Model.Spaces.Count; i++)
+                        {
+                            <div class="row g-2 mb-3 space-row align-items-end" data-space-name="@Model.Spaces[i].Name">
+                                <input type="hidden" name="Spaces.Index" value="@i" />
+                                <div class="col-md-5">
+                                    <label class="form-label small">Helyiség</label>
+                                    <select name="Spaces[@i].Name" class="form-select space-name">
+                                        @foreach (var name in new[] { "Hálószoba", "Nappali", "Fürdőszoba", "Konyha", "Egyéb" })
+                                        {
+                                            <option value="@name" selected="@(Model.Spaces[i].Name == name)">@name</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <label class="form-label small">Darabszám</label>
+                                    <input name="Spaces[@i].Count" value="@Model.Spaces[i].Count" type="number" min="1" max="100" class="form-control" />
+                                </div>
+                                <div class="col-md-3">
+                                    <span class="form-text">Az ágyakat az adott helyiségnél adhatod meg.</span>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="button" class="btn btn-outline-danger w-100 remove-space">✕</button>
+                                </div>
+                                <div class="col-12 border-top pt-2 mt-1">
+                                    <div class="small fw-semibold mb-1">Ágyak ebben a helyiségben</div>
+                                    <div id="spaceBeds_@i">
+                                        @for (var k = 0; k < Model.Spaces[i].Beds.Count; k++)
+                                        {
+                                            <div class="row g-2 mb-1 space-bed-row">
+                                                <input type="hidden" name="Spaces[@i].Beds.Index" value="@k" />
+                                                <div class="col-md-7">
+                                                    <select name="Spaces[@i].Beds[@k].BedTypeId" class="form-select form-select-sm">
+                                                        @foreach (var t in Model.BedTypeOptions)
+                                                        {
+                                                            <option value="@t.Id" data-capacity="@t.Capacity" selected="@(t.Id == Model.Spaces[i].Beds[k].BedTypeId)">@t.Name (@t.Capacity fő)</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                <div class="col-md-3"><input name="Spaces[@i].Beds[@k].Count" value="@Model.Spaces[i].Beds[k].Count" type="number" min="1" class="form-control form-control-sm" /></div>
+                                                <div class="col-md-2"><button type="button" class="btn btn-sm btn-outline-danger w-100 remove-row">✕</button></div>
+                                            </div>
+                                        }
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary add-space-bed" data-space-target="spaceBeds_@i" data-space-index="@i">+ Ágy ebbe a helyiségbe</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addSpace">+ Helyiség hozzáadása</button>
+                    <div class="form-text mt-2">A hálószobák és a nappali mellett az adott helyiség ágyait is megadhatod.</div>
+                </div>
+            </div>
+            @if (Model.Type != ApartmentType.Apartmanhaz)
+            {
+            <div class="card mb-4">
+                <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                    <span>Ágyak</span>
+                </div>
+                <div class="card-body">
+                    <div id="bedRows">
+                        @for (var i = 0; i < Model.Beds.Count; i++)
+                        {
+                            <div class="row g-2 mb-2 bed-row">
+                                <input type="hidden" name="Beds.Index" value="@i" />
+                                <div class="col-7">
+                                    <select name="Beds[@i].BedTypeId" class="form-select bed-type">
+                                        @foreach (var t in Model.BedTypeOptions)
+                                        {
+                                            <option value="@t.Id" data-capacity="@t.Capacity" selected="@(t.Id == Model.Beds[i].BedTypeId)">
+                                                @t.Name (@t.Capacity fő)@(t.WorkspaceId != null ? " – saját" : "")
+                                            </option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="col-3">
+                                    <input type="number" name="Beds[@i].Count" value="@Model.Beds[i].Count" min="1" class="form-control bed-count" />
+                                </div>
+                                <div class="col-2">
+                                    <button type="button" class="btn btn-outline-danger w-100 remove-row">✕</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addBed">+ Ágy hozzáadása</button>
+                    <div class="border-top mt-3 pt-3">
+                    </div>
+                </div>
+            </div>
+            }
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Képek <span class="text-muted fw-normal small">— kép URL-ek, az első lesz a borítókép</span></div>
+                <div class="card-body">
+                    <div class="photo-dropzone mb-3" data-photo-upload="room" tabindex="0">
+                        <input type="file" name="UploadedPhotos" id="roomPhotoInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden />
+                        <label for="roomPhotoInput" class="photo-dropzone-label">📷 Képek kiválasztása vagy húzd ide őket</label>
+                        <div class="small text-muted">Másolhatsz képet vágólapról is. Legfeljebb 15 MB/kép.</div>
+                    </div>
+                    <div id="roomPhotoBoard" class="photo-board mb-3">
+                        @foreach (var photo in Model.Photos.Where(p => !string.IsNullOrWhiteSpace(p.Url)))
+                        {
+                            <div class="photo-tile" draggable="true" data-photo-token="existing:@photo.Id">
+                                <img src="@photo.Url" alt="Szobakép" />
+                                <button type="button" class="photo-remove" aria-label="Kép törlése">×</button>
+                                <input type="hidden" name="DeletedPhotoIds" value="@photo.Id" disabled />
+                            </div>
+                        }
+                    </div>
+                    <div id="roomPhotoSequence"></div>
+                    <div id="photoRows">
+                        @for (var i = 0; i < Model.Photos.Count; i++)
+                        {
+                            <div class="row g-2 mb-2 photo-row">
+                                <input type="hidden" name="Photos.Index" value="@i" />
+                                <div class="col-6">
+                                    <input name="Photos[@i].Url" value="@Model.Photos[i].Url" class="form-control" placeholder="https://... kép URL" />
+                                </div>
+                                <div class="col-4">
+                                    <input name="Photos[@i].Caption" value="@Model.Photos[i].Caption" class="form-control" placeholder="Képaláírás (opcionális)" />
+                                </div>
+                                <div class="col-2">
+                                    <button type="button" class="btn btn-outline-danger w-100 remove-row">✕</button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addPhoto">+ Kép hozzáadása</button>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Szolgáltatások</div>
+                <div class="card-body">
+                    <div class="row">
+                        @foreach (var am in Model.AmenityOptions)
+                        {
+                            <div class="col-md-4 col-sm-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="AmenityIds" value="@am.Id"
+                                           id="am_@am.Id" checked="@(Model.AmenityIds.Contains(am.Id))" />
+                                    <label class="form-check-label" for="am_@am.Id">@am.Name</label>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">
+                    Foglalási típusok
+                    <span class="text-muted fw-normal small">— ugyanaz a szoba több ajánlattal (pl. reggelivel, visszatéríthetően), külön árral</span>
+                </div>
+                <div class="card-body">
+                    <div id="offerRows">
+                        @for (var i = 0; i < Model.Offers.Count; i++)
+                        {
+                            <div class="border rounded p-2 mb-2 offer-row">
+                                <input type="hidden" name="Offers.Index" value="@i" />
+                                <div class="row g-2 align-items-end">
+                                    <div class="col-md-4">
+                                        <label class="form-label small">Megnevezés <span class="text-muted">(üresen automatikus)</span></label>
+                                        <input name="Offers[@i].Name" value="@Model.Offers[i].Name" class="form-control form-control-sm" placeholder="pl. Nászutas csomag" />
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small">Ellátás</label>
+                                        <select name="Offers[@i].Meals" class="form-select form-select-sm">
+                                            @foreach (MealPlan m in Enum.GetValues<MealPlan>())
+                                            {
+                                                <option value="@m" selected="@(Model.Offers[i].Meals == m)">@Labels.Of(m)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small">Árazás</label>
+                                        @if (Model.Type == ApartmentType.Apartmanhaz)
+                                        {
+                                            <input type="hidden" name="Offers[@i].PriceMode" value="PerNight" />
+                                            <div class="form-text">Teljes Apartmanház ára / éj</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="form-check mt-2">
+                                                <input class="form-check-input whole-room-check" type="checkbox" name="Offers[@i].PriceMode" value="PerNight" id="whole_room_@i" @(Model.Offers[i].PriceMode == PriceMode.PerNight ? "checked" : "") />
+                                                <input type="hidden" name="Offers[@i].PriceMode" value="PerPerson" />
+                                                <label class="form-check-label small" for="whole_room_@i">Teljes szoba (Ft / szoba / éj)</label>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="col-md-2">
+                                        <button type="button" class="btn btn-sm btn-outline-danger w-100 remove-row">✕ Törlés</button>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="Offers[@i].FlexibleReschedule" value="true"
+                                                   id="off_flex_@i" checked="@Model.Offers[i].FlexibleReschedule" />
+                                            <label class="form-check-label small" for="off_flex_@i">Rugalmas átütemezés</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-8 d-flex align-items-center gap-2">
+                                        <label class="form-label small mb-0">Teljes mértékben visszatéríthető az érkezés előtt</label>
+                                        <input name="Offers[@i].RefundableDaysBefore" value="@Model.Offers[i].RefundableDaysBefore" type="number" min="0" max="365" class="form-control form-control-sm" style="width:85px;" placeholder="—" />
+                                        <span class="small">napig</span>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small">Minimum férőhely / kivett szoba</label>
+                                        <input name="Offers[@i].MinimumGuests" value="@Model.Offers[i].MinimumGuests" type="number" min="1" max="100" class="form-control form-control-sm" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small">Minimum szobaár / éj (Ft, opcionális)</label>
+                                        <input name="Offers[@i].MinimumRoomPricePerNight" value="@Model.Offers[i].MinimumRoomPricePerNight" type="text" inputmode="numeric" class="form-control form-control-sm money-input" />
+                                    </div>
+                                    <div class="col-12 mt-2">
+                                        <div class="small fw-semibold mb-1">Időszakos árak</div>
+                                        <div class="rate-rows" id="rateRows_@i">
+                                            @{ var rates = Model.Offers[i].Rates.Any() ? Model.Offers[i].Rates : new List<ApartmentEditVm.RateVm> { new() }; }
+                                            @for (var j = 0; j < rates.Count; j++)
+                                            {
+                                                <div class="row g-1 mb-1 rate-row align-items-center">
+                                                    <input type="hidden" name="Offers[@i].Rates.Index" value="@j" />
+                                                    <div class="col"><select name="Offers[@i].Rates[@j].MonthFrom" class="form-select form-select-sm" aria-label="Időszak kezdő hónapja">@for (var m = 1; m <= 12; m++) { <option value="@m" selected="@(m == rates[j].MonthFrom ? "selected" : null)">@monthNames[m]</option> }</select></div>
+                                                    <div class="col"><select name="Offers[@i].Rates[@j].MonthTo" class="form-select form-select-sm" aria-label="Időszak záró hónapja">@for (var m = 1; m <= 12; m++) { <option value="@m" selected="@(m == rates[j].MonthTo ? "selected" : null)">@monthNames[m]</option> }</select></div>
+                                                    <div class="col"><input name="Offers[@i].Rates[@j].FixedPrice" value="@rates[j].FixedPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Fix" /></div>
+                                                    <div class="col"><input name="Offers[@i].Rates[@j].WeekdayPrice" value="@rates[j].WeekdayPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Hétköznap" /></div>
+                                                    <div class="col"><input name="Offers[@i].Rates[@j].WeekendPrice" value="@rates[j].WeekendPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Hétvége" /></div>
+                                                    <div class="col"><input name="Offers[@i].Rates[@j].HolidayPrice" value="@rates[j].HolidayPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Ünnepnap" /></div>
+                                                    <div class="col-auto"><button type="button" class="btn btn-sm btn-outline-danger rate-remove" title="Időszak törlése" aria-label="Időszak törlése">×</button></div>
+                                                </div>
+                                            }
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary add-rate" data-rate-target="rateRows_@i" data-offer-index="@i">+ Időszak</button>
+                                        <div class="form-text">A fix ár vagy a hétköznap/hétvége/ünnepnap mezők közül töltsd ki a megfelelőt.</div>
+                                    </div>
+                                    @if (Model.Type == ApartmentType.Apartmanhaz)
+                                    {
+                                    <div class="col-12">
+                                        <div class="small fw-semibold mb-1">Férőhelyenkénti kedvezmény</div>
+                                        <div class="discount-rows" id="discountRows_@i">
+                                            @for (var j = 0; j < Model.Offers[i].OccupancyDiscounts.Count; j++)
+                                            {
+                                                <div class="row g-1 mb-1 discount-row">
+                                                    <input type="hidden" name="Offers[@i].OccupancyDiscounts.Index" value="@j" />
+                                                    <div class="col-3"><input name="Offers[@i].OccupancyDiscounts[@j].GuestNumber" value="@Model.Offers[i].OccupancyDiscounts[j].GuestNumber" type="number" min="1" class="form-control form-control-sm discount-guest" placeholder="Fő sorszáma" /></div>
+                                                    <div class="col-3"><input name="Offers[@i].OccupancyDiscounts[@j].DiscountPercent" value="@Model.Offers[i].OccupancyDiscounts[j].DiscountPercent" type="number" min="0" max="100" step="0.01" class="form-control form-control-sm discount-percent" placeholder="Kedvezmény %" /></div>
+                                                </div>
+                                            }
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary add-discount" data-discount-target="discountRows_@i" data-offer-index="@i">+ Fő kedvezménye (automatikus)</button>
+                                        <div class="form-text">Az ágyak alapján soronként létrejön az 1., 2., 3. fő stb. Az alapérték 0%, 5%, 10%, 15%…</div>
+                                    </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addOffer">+ Foglalási típus hozzáadása</button>
+                    <div class="form-text mt-2">
+                        Ha nem veszel fel típust, a szoba egyszerűen az alapárán foglalható.
+                        A típusok a szoba <strong>közös darabszámán</strong> osztoznak: ha 1 szoba van és azt lefoglalják bármelyik típussal, a többi típus sem foglalható arra az időszakra.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Foglalhatóság és érkezés</div>
+                <div class="card-body">
+                    <input type="hidden" asp-for="AvailabilityRuleId" />
+                    <div class="form-check form-switch mb-3">
+                        <input asp-for="OpenAllYear" class="form-check-input" />
+                        <label asp-for="OpenAllYear" class="form-check-label">Egész évben foglalható</label>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small" asp-for="AvailabilityMonthFrom">Kezdő hónap</label>
+                            <input asp-for="AvailabilityMonthFrom" type="number" min="1" max="12" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small" asp-for="AvailabilityMonthTo">Záró hónap</label>
+                            <input asp-for="AvailabilityMonthTo" type="number" min="1" max="12" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input asp-for="WeekendsOnly" class="form-check-input" />
+                                <label asp-for="WeekendsOnly" class="form-check-label">Csak hétvégén foglalható</label>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small" asp-for="MinNights">Minimum éjszaka</label>
+                            <input asp-for="MinNights" type="number" min="1" max="365" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small" asp-for="MaxNights">Maximum éjszaka</label>
+                            <input asp-for="MaxNights" type="number" min="1" max="365" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small" asp-for="CleaningMinutesOverride">Takarítás hossza (perc)</label>
+                            <input asp-for="CleaningMinutesOverride" type="number" min="0" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small" asp-for="CheckInTimeOverride">Check-in ettől</label>
+                            <input asp-for="CheckInTimeOverride" type="time" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small" asp-for="CheckOutTimeOverride">Check-out eddig</label>
+                            <input asp-for="CheckOutTimeOverride" type="time" class="form-control form-control-sm" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-grid gap-2 mb-4">
+                <button type="submit" class="btn btn-primary btn-lg">Mentés</button>
+                <a asp-action="Index" class="btn btn-outline-secondary">Vissza a listához</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            let nextIndex = 1000; // új sorok egyedi indexet kapnak (a "Index" hidden mező miatt nem kell folytonosnak lennie)
+
+            let bedTypeOptions = `@Html.Raw(string.Join("", Model.BedTypeOptions.Select(t =>
+                $"<option value=\"{t.Id}\" data-capacity=\"{t.Capacity}\">{System.Net.WebUtility.HtmlEncode(t.Name)} ({t.Capacity} fő){(t.WorkspaceId != null ? " – saját" : "")}</option>")))`;
+            const monthOptions = `@Html.Raw(string.Join("", Enumerable.Range(1, 12).Select(m => $"<option value=\"{m}\">{monthNames[m]}</option>")))`;
+
+            function currentCapacity() {
+                let total = 0;
+                document.querySelectorAll('#bedRows .bed-row').forEach(row => {
+                    const sel = row.querySelector('.bed-type');
+                    const cap = parseInt(sel.selectedOptions[0]?.dataset.capacity || '0', 10);
+                    const cnt = parseInt(row.querySelector('.bed-count').value || '0', 10);
+                    total += cap * cnt;
+                });
+                document.querySelectorAll('#spaceRows .space-row').forEach(space => {
+                    const count = parseInt(space.querySelector('input[name$=".Count"]')?.value || '1', 10);
+                    space.querySelectorAll('.space-bed-row').forEach(row => {
+                        const sel = row.querySelector('select');
+                        const cap = parseInt(sel?.selectedOptions[0]?.dataset.capacity || '0', 10);
+                        const cnt = parseInt(row.querySelector('input[type="number"]')?.value || '0', 10);
+                        total += cap * cnt * Math.max(1, count);
+                    });
+                });
+                return total;
+            }
+
+            function updateTypeFields() {
+                const isApartmentHouse = document.getElementById('accommodationType').value === 'Apartmanhaz';
+                document.getElementById('apartmentSpacesCard').classList.toggle('d-none', !isApartmentHouse);
+                document.getElementById('layoutDescriptionBlock').classList.toggle('d-none', !isApartmentHouse);
+            }
+
+            document.getElementById('addBed').addEventListener('click', () => {
+                const i = nextIndex++;
+                const div = document.createElement('div');
+                div.className = 'row g-2 mb-2 bed-row';
+                div.innerHTML = `
+                    <input type="hidden" name="Beds.Index" value="${i}" />
+                    <div class="col-7"><select name="Beds[${i}].BedTypeId" class="form-select bed-type">${bedTypeOptions}</select></div>
+                    <div class="col-3"><input type="number" name="Beds[${i}].Count" value="1" min="1" class="form-control bed-count" /></div>
+                    <div class="col-2"><button type="button" class="btn btn-outline-danger w-100 remove-row">✕</button></div>`;
+                document.getElementById('bedRows').appendChild(div);
+            });
+
+            document.getElementById('accommodationType').addEventListener('change', updateTypeFields);
+
+            document.getElementById('addSpace').addEventListener('click', () => {
+                const i = nextIndex++;
+                const div = document.createElement('div');
+                div.className = 'row g-2 mb-3 space-row align-items-end';
+                div.innerHTML = `
+                    <input type="hidden" name="Spaces.Index" value="${i}" />
+                    <div class="col-md-5"><label class="form-label small">Helyiség</label><select name="Spaces[${i}].Name" class="form-select space-name"><option>Hálószoba</option><option>Nappali</option><option>Fürdőszoba</option><option>Konyha</option><option>Egyéb</option></select></div>
+                    <div class="col-md-2"><label class="form-label small">Darabszám</label><input name="Spaces[${i}].Count" value="1" type="number" min="1" max="100" class="form-control" /></div>
+                    <div class="col-md-3"><span class="form-text">Az ágyakat az adott helyiségnél adhatod meg.</span></div>
+                    <div class="col-md-2"><button type="button" class="btn btn-outline-danger w-100 remove-space">✕</button></div>
+                    <div class="col-12 border-top pt-2 mt-1"><div class="small fw-semibold mb-1">Ágyak ebben a helyiségben</div><div id="spaceBeds_${i}"></div><button type="button" class="btn btn-sm btn-outline-secondary add-space-bed" data-space-target="spaceBeds_${i}" data-space-index="${i}">+ Ágy ebbe a helyiségbe</button></div>`;
+                document.getElementById('spaceRows').appendChild(div);
+            });
+
+            document.addEventListener('click', e => {
+                const button = e.target.closest('.add-space-bed');
+                if (!button) return;
+                const rowIndex = nextIndex++;
+                const spaceIndex = button.dataset.spaceIndex;
+                document.getElementById(button.dataset.spaceTarget).insertAdjacentHTML('beforeend', `
+                    <div class="row g-2 mb-1 space-bed-row">
+                        <input type="hidden" name="Spaces[${spaceIndex}].Beds.Index" value="${rowIndex}" />
+                        <div class="col-md-7"><select name="Spaces[${spaceIndex}].Beds[${rowIndex}].BedTypeId" class="form-select form-select-sm">${bedTypeOptions}</select></div>
+                        <div class="col-md-3"><input name="Spaces[${spaceIndex}].Beds[${rowIndex}].Count" value="1" type="number" min="1" class="form-control form-control-sm" /></div>
+                        <div class="col-md-2"><button type="button" class="btn btn-sm btn-outline-danger w-100 remove-row">✕</button></div>
+                    </div>`);
+            });
+
+            document.getElementById('addPhoto').addEventListener('click', () => {
+                const i = nextIndex++;
+                const div = document.createElement('div');
+                div.className = 'row g-2 mb-2 photo-row';
+                div.innerHTML = `
+                    <input type="hidden" name="Photos.Index" value="${i}" />
+                    <div class="col-6"><input name="Photos[${i}].Url" class="form-control" placeholder="https://... kép URL" /></div>
+                    <div class="col-4"><input name="Photos[${i}].Caption" class="form-control" placeholder="Képaláírás (opcionális)" /></div>
+                    <div class="col-2"><button type="button" class="btn btn-outline-danger w-100 remove-row">✕</button></div>`;
+                document.getElementById('photoRows').appendChild(div);
+            });
+
+            document.getElementById('addOffer').addEventListener('click', () => {
+                const i = nextIndex++;
+                const div = document.createElement('div');
+                div.className = 'border rounded p-2 mb-2 offer-row';
+                div.innerHTML = `
+                    <input type="hidden" name="Offers.Index" value="${i}" />
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label small">Megnevezés <span class="text-muted">(üresen automatikus)</span></label>
+                            <input name="Offers[${i}].Name" class="form-control form-control-sm" placeholder="pl. Nászutas csomag" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small">Ellátás</label>
+                            <select name="Offers[${i}].Meals" class="form-select form-select-sm">
+                                <option value="None">Ellátás nélkül</option>
+                                <option value="Breakfast">Reggelivel</option>
+                                <option value="HalfBoard">Félpanzióval</option>
+                                <option value="FullBoard">Teljes ellátással</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small">Árazás</label>
+                            <div class="form-check mt-2"><input class="form-check-input whole-room-check" type="checkbox" name="Offers[${i}].PriceMode" value="PerNight" id="whole_room_${i}" /><input type="hidden" name="Offers[${i}].PriceMode" value="PerPerson" /><label class="form-check-label small" for="whole_room_${i}">Csak teljes szoba (Ft / szoba / éj)</label></div>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="button" class="btn btn-sm btn-outline-danger w-100 remove-row">✕ Törlés</button>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="Offers[${i}].FlexibleReschedule" value="true" id="off_flex_${i}" />
+                                <label class="form-check-label small" for="off_flex_${i}">Rugalmas átütemezés</label>
+                            </div>
+                        </div>
+                        <div class="col-md-8 d-flex align-items-center gap-2">
+                            <label class="form-label small mb-0">Teljes mértékben visszatéríthető az érkezés előtt</label>
+                            <input name="Offers[${i}].RefundableDaysBefore" type="number" min="0" max="365" class="form-control form-control-sm" style="width:85px;" placeholder="—" />
+                            <span class="small">napig</span>
+                        </div>
+                        <div class="col-md-4"><label class="form-label small">Minimum férőhely / kivett szoba</label><input name="Offers[${i}].MinimumGuests" value="1" type="number" min="1" max="100" class="form-control form-control-sm" /></div>
+                        <div class="col-md-4"><label class="form-label small">Minimum szobaár / éj (Ft)</label><input name="Offers[${i}].MinimumRoomPricePerNight" type="text" inputmode="numeric" class="form-control form-control-sm money-input" /></div>
+                        <div class="col-12 mt-2"><div class="small fw-semibold mb-1">Időszakos árak</div><div class="rate-rows" id="rateRows_${i}"></div><button type="button" class="btn btn-sm btn-outline-secondary add-rate" data-rate-target="rateRows_${i}" data-offer-index="${i}">+ Időszak</button></div>
+                        <div class="col-12"><div class="small fw-semibold mb-1">Férőhelyenkénti kedvezmény</div><div class="discount-rows" id="discountRows_${i}"></div><button type="button" class="btn btn-sm btn-outline-secondary add-discount" data-discount-target="discountRows_${i}" data-offer-index="${i}">+ Fő kedvezménye (automatikus)</button><div class="form-text">Az ágyak alapján soronként létrejön az 1., 2., 3. fő stb. Az alapérték 0%, 5%, 10%, 15%…</div></div>
+                    </div>`;
+                document.getElementById('offerRows').appendChild(div);
+            });
+
+            document.addEventListener('click', e => {
+                const spaceRemove = e.target.closest('.remove-space');
+                if (spaceRemove) {
+                    spaceRemove.closest('.space-row').remove();
+                    return;
+                }
+
+                const rateRemove = e.target.closest('.rate-remove');
+                if (rateRemove) {
+                    rateRemove.closest('.rate-row').remove();
+                    return;
+                }
+
+                const rateButton = e.target.closest('.add-rate');
+                if (rateButton) {
+                    const offerIndex = rateButton.dataset.offerIndex;
+                    const rowIndex = nextIndex++;
+                    document.getElementById(rateButton.dataset.rateTarget).insertAdjacentHTML('beforeend', `
+                        <div class="row g-1 mb-1 rate-row align-items-center">
+                            <input type="hidden" name="Offers[${offerIndex}].Rates.Index" value="${rowIndex}" />
+                            <div class="col"><select name="Offers[${offerIndex}].Rates[${rowIndex}].MonthFrom" class="form-select form-select-sm" aria-label="Időszak kezdő hónapja">${monthOptions}</select></div>
+                            <div class="col"><select name="Offers[${offerIndex}].Rates[${rowIndex}].MonthTo" class="form-select form-select-sm" aria-label="Időszak záró hónapja">${monthOptions}</select></div>
+                            <div class="col"><input name="Offers[${offerIndex}].Rates[${rowIndex}].FixedPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Fix" /></div>
+                            <div class="col"><input name="Offers[${offerIndex}].Rates[${rowIndex}].WeekdayPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Hétköznap" /></div>
+                            <div class="col"><input name="Offers[${offerIndex}].Rates[${rowIndex}].WeekendPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Hétvége" /></div>
+                            <div class="col"><input name="Offers[${offerIndex}].Rates[${rowIndex}].HolidayPrice" type="text" inputmode="numeric" class="form-control form-control-sm money-input" placeholder="Ünnepnap" /></div>
+                            <div class="col-auto"><button type="button" class="btn btn-sm btn-outline-danger rate-remove" title="Időszak törlése" aria-label="Időszak törlése">×</button></div>
+                        </div>`);
+                    return;
+                }
+
+                const discountButton = e.target.closest('.add-discount');
+                if (discountButton) {
+                    const offerIndex = discountButton.dataset.offerIndex;
+                    const target = document.getElementById(discountButton.dataset.discountTarget);
+                    const previous = new Map([...target.querySelectorAll('.discount-row')].map(row => [
+                        Number(row.querySelector('.discount-guest').value), row.querySelector('.discount-percent').value
+                    ]));
+                    target.innerHTML = '';
+                    const capacity = Math.min(100, Math.max(1, currentCapacity()));
+                    for (let guest = 1; guest <= capacity; guest++) {
+                        const rowIndex = nextIndex++;
+                        const percent = previous.get(guest) ?? Math.min(100, (guest - 1) * 5);
+                        target.insertAdjacentHTML('beforeend', `
+                            <div class="row g-1 mb-1 discount-row">
+                                <input type="hidden" name="Offers[${offerIndex}].OccupancyDiscounts.Index" value="${rowIndex}" />
+                                <div class="col-3"><input name="Offers[${offerIndex}].OccupancyDiscounts[${rowIndex}].GuestNumber" value="${guest}" type="number" min="1" class="form-control form-control-sm discount-guest" placeholder="Fő sorszáma" /></div>
+                                <div class="col-3"><input name="Offers[${offerIndex}].OccupancyDiscounts[${rowIndex}].DiscountPercent" value="${percent}" type="number" min="0" max="100" step="0.01" class="form-control form-control-sm discount-percent" placeholder="Kedvezmény %" /></div>
+                                <div class="col-2"><button type="button" class="btn btn-sm btn-outline-danger remove-row">×</button></div>
+                            </div>`);
+                    }
+                }
+            });
+
+            document.addEventListener('click', e => {
+                if (e.target.classList.contains('remove-row')) {
+                    const offer = e.target.closest('.offer-row');
+                    if (offer) { offer.remove(); }
+                    else { e.target.closest('.row').remove(); }
+                }
+            });
+
+            const roomPhotoInput = document.getElementById('roomPhotoInput');
+            const roomPhotoBoard = document.getElementById('roomPhotoBoard');
+            const roomPhotoSequence = document.getElementById('roomPhotoSequence');
+            let roomNewFiles = [];
+
+            function syncRoomFiles() {
+                const dt = new DataTransfer();
+                roomNewFiles.forEach(file => dt.items.add(file));
+                roomPhotoInput.files = dt.files;
+                roomPhotoBoard.querySelectorAll('[data-sequence-input]').forEach(x => x.remove());
+                roomPhotoBoard.querySelectorAll('.photo-tile').forEach(tile => {
+                    const hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'PhotoSequence';
+                    hidden.value = tile.dataset.photoToken;
+                    hidden.dataset.sequenceInput = 'true';
+                    roomPhotoSequence.appendChild(hidden);
+                });
+            }
+
+            function renderRoomNewFiles() {
+                roomPhotoBoard.querySelectorAll('[data-new-photo]').forEach(x => x.remove());
+                roomNewFiles.forEach((file, index) => {
+                    const tile = document.createElement('div');
+                    tile.className = 'photo-tile';
+                    tile.draggable = true;
+                    tile.dataset.photoToken = `new:${index}`;
+                    tile.dataset.newPhoto = 'true';
+                    tile.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Új szobakép" /><button type="button" class="photo-remove" aria-label="Kép törlése">×</button>`;
+                    roomPhotoBoard.appendChild(tile);
+                });
+                syncRoomFiles();
+            }
+
+            function addRoomFiles(files) {
+                roomNewFiles.push(...Array.from(files).filter(file => file.type.startsWith('image/')));
+                renderRoomNewFiles();
+            }
+
+            roomPhotoInput.addEventListener('change', e => addRoomFiles(e.target.files));
+            const roomDropzone = document.querySelector('[data-photo-upload="room"]');
+            roomDropzone.addEventListener('dragover', e => { e.preventDefault(); roomDropzone.classList.add('dragover'); });
+            roomDropzone.addEventListener('dragleave', () => roomDropzone.classList.remove('dragover'));
+            roomDropzone.addEventListener('drop', e => { e.preventDefault(); roomDropzone.classList.remove('dragover'); addRoomFiles(e.dataTransfer.files); });
+            roomDropzone.addEventListener('paste', e => addRoomFiles(e.clipboardData.files));
+
+            let draggedPhoto = null;
+            roomPhotoBoard.addEventListener('dragstart', e => { draggedPhoto = e.target.closest('.photo-tile'); });
+            roomPhotoBoard.addEventListener('dragover', e => e.preventDefault());
+            roomPhotoBoard.addEventListener('drop', e => {
+                e.preventDefault();
+                const target = e.target.closest('.photo-tile');
+                if (draggedPhoto && target && draggedPhoto !== target) target.before(draggedPhoto);
+                syncRoomFiles();
+            });
+            roomPhotoBoard.addEventListener('click', e => {
+                const remove = e.target.closest('.photo-remove');
+                if (!remove) return;
+                const tile = remove.closest('.photo-tile');
+                if (tile.dataset.newPhoto === 'true') {
+                    const index = Number(tile.dataset.photoToken.split(':')[1]);
+                    roomNewFiles.splice(index, 1);
+                    renderRoomNewFiles();
+                } else {
+                    const deleted = tile.querySelector('input[name="DeletedPhotoIds"]');
+                    if (deleted) { deleted.disabled = false; roomPhotoSequence.appendChild(deleted); }
+                    tile.remove();
+                    syncRoomFiles();
+                }
+            });
+
+            updateTypeFields();
+        })();
+    </script>
+}

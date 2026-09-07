@@ -1,0 +1,152 @@
+@using foglalas.Models
+@model AdminIcalVm
+@{
+    ViewData["Title"] = "iCal szinkron";
+
+    string StatusText(IcalFeed f) => f.LastStatus switch
+    {
+        IcalSyncStatus.Ok => $"OK · {f.LastSuccessAtUtc?.ToLocalTime():yyyy.MM.dd. HH:mm} · {f.LastEventCount} időszak",
+        IcalSyncStatus.Failed => $"HIBA ({f.ConsecutiveFailures}×): {f.LastError}",
+        _ => "még nem futott"
+    };
+
+    string StatusClass(IcalFeed f) => f.LastStatus switch
+    {
+        IcalSyncStatus.Ok => "text-success",
+        IcalSyncStatus.Failed => "text-danger",
+        _ => "text-secondary"
+    };
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">iCal szinkron — minden partner</h1>
+        <div class="sub">
+            Minden foglalható egység a rendszerben: az általunk generált export-cím, és a partner által
+            beillesztett külső naptár-címek a legutóbbi futás eredményével. A háttérfolyamat 12 percenként fut.
+        </div>
+    </div>
+    <div class="actions">
+        <form asp-action="IcalSyncNow" asp-route-partnerId="@Model.PartnerId" method="post">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-secondary">🔄 Szinkronizálás most</button>
+        </form>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-sm-3">
+        <div class="card"><div class="card-body py-2">
+            <div class="small text-secondary">Egység összesen</div>
+            <div class="h4 mb-0">@Model.Rows.Count</div>
+        </div></div>
+    </div>
+    <div class="col-sm-3">
+        <div class="card"><div class="card-body py-2">
+            <div class="small text-secondary">Összekötött egység</div>
+            <div class="h4 mb-0">@Model.LinkedUnits</div>
+        </div></div>
+    </div>
+    <div class="col-sm-3">
+        <div class="card"><div class="card-body py-2">
+            <div class="small text-secondary">Külső cím</div>
+            <div class="h4 mb-0">@Model.TotalFeeds</div>
+        </div></div>
+    </div>
+    <div class="col-sm-3">
+        <div class="card"><div class="card-body py-2">
+            <div class="small text-secondary">Hibás cím</div>
+            <div class="h4 mb-0 @(Model.FailingFeeds > 0 ? "text-danger" : "")">@Model.FailingFeeds</div>
+        </div></div>
+    </div>
+</div>
+
+<form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+    <div>
+        <label class="form-label small mb-1">Partner</label>
+        <select name="partnerId" class="form-select">
+            <option value="">Összes partner</option>
+            @foreach (var (id, name) in Model.Partners)
+            {
+                <option value="@id" selected="@(Model.PartnerId == id)">@name</option>
+            }
+        </select>
+    </div>
+    <div class="form-check mb-2">
+        <input class="form-check-input" type="checkbox" name="onlyLinked" value="true" id="onlyLinked" checked="@Model.OnlyLinked"/>
+        <label class="form-check-label small" for="onlyLinked">Csak ahol van külső cím</label>
+    </div>
+    <button type="submit" class="btn btn-outline-secondary">Szűrés</button>
+</form>
+
+@if (!Model.Rows.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">🔄</div>
+        <div class="ttl">Nincs megjeleníthető egység</div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                <tr>
+                    <th>Partner / szálláshely</th>
+                    <th>Egység</th>
+                    <th>A mi export-címünk</th>
+                    <th>Külső naptárak</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in Model.Rows)
+                {
+                    <tr>
+                        <td>
+                            <div><b>@row.PartnerName</b></div>
+                            <div class="small text-secondary">@row.WorkspaceName · @row.PropertyName</div>
+                        </td>
+                        <td>
+                            @row.UnitName
+                            @if (!row.UnitActive)
+                            {
+                                <span class="badge text-bg-secondary">inaktív</span>
+                            }
+                        </td>
+                        <td class="small" style="max-width:340px;">
+                            <code class="user-select-all" style="word-break:break-all;">@row.ExportUrl</code>
+                        </td>
+                        <td class="small" style="max-width:460px;">
+                            @if (!row.Feeds.Any())
+                            {
+                                <span class="text-secondary">—</span>
+                            }
+                            else
+                            {
+                                foreach (var feed in row.Feeds)
+                                {
+                                    <div class="mb-1">
+                                        <b>@feed.DisplayName</b>
+                                        @if (!feed.IsActive)
+                                        {
+                                            <span class="badge text-bg-secondary">szünetel</span>
+                                        }
+                                        <div style="word-break:break-all;"><code>@feed.Url</code></div>
+                                        <div class="@StatusClass(feed)">@StatusText(feed)</div>
+                                    </div>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

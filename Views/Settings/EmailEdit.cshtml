@@ -1,0 +1,145 @@
+@using foglalas.Services
+@using System.Text.Json
+@model EmailTemplate
+@{
+    ViewData["Title"] = $"Email sablon – {Labels.Of(Model.Type)}";
+    var testAddress = ViewBag.TestEmailAddress as string;
+    var ownLinks = ViewBag.OwnLinks as List<foglalas.Controllers.EmailLinkVm> ?? new();
+}
+
+<link rel="stylesheet" href="~/css/email-editor.css" asp-append-version="true"/>
+
+<nav class="small mb-2"><a asp-action="Emails">‹ Vissza a sablonokhoz</a></nav>
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">@ViewData["Title"]</h1>
+        <div class="sub">Szerkeszd vizuálisan vagy közvetlenül HTML-ben — a kettő ugyanazt a tartalmat mutatja. Az előnézet és a teszt levél minta-adatokkal készül.</div>
+    </div>
+</div>
+
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+<form id="mailTokenForm">@Html.AntiForgeryToken()</form>
+
+@* A partner saját, publikus linkjei — a link- és gomb-ablak legördülőjét ez tölti fel. *@
+<script type="application/json" id="mailOwnLinks">
+    @Html.Raw(JsonSerializer.Serialize(ownLinks.Select(l => new { title = l.Label, value = l.Url })))
+</script>
+
+<div id="mailEditor"
+     data-type="@Model.Type"
+     data-preview-url="@Url.Action("EmailPreview")"
+     data-test-url="@Url.Action("SendTestEmail")"
+     data-upload-url="@Url.Action("UploadEmailImage")">
+    <div class="row g-4">
+        <div class="col-xl-9">
+            <form asp-action="SaveEmail" method="post" id="mailForm">
+                <input type="hidden" name="type" value="@Model.Type"/>
+
+                <div class="card mb-3">
+                    <div class="card-body pb-2">
+                        <label class="form-label fw-semibold">Tárgy</label>
+                        <input name="subject" id="mailSubject" value="@Model.Subject" class="form-control" required/>
+                    </div>
+
+                    <div class="mail-tabs">
+                        <button type="button" data-pane="visual" class="active">🎨 Vizuális</button>
+                        <button type="button" data-pane="html">&lt;/&gt; HTML</button>
+                        <button type="button" data-pane="preview">👁 Előnézet</button>
+                    </div>
+
+                    @* --- Vizuális szerkesztő: ezt a mezőt veszi át a TinyMCE --- *@
+                    <div class="mail-pane active" data-pane="visual">
+                        <textarea id="mailVisual"></textarea>
+                    </div>
+
+                    @* --- Nyers HTML: ez a mező megy be mentéskor --- *@
+                    <div class="mail-pane" data-pane="html">
+                        @* A required itt szándékosan hiányzik: a HTML nézet rejtett is lehet, a böngésző
+                           pedig nem tud rejtett mezőre hibát mutatni. Az ürességet a SaveEmail ellenőrzi. *@
+                        <textarea name="htmlBody" id="mailHtml" class="mail-html" rows="22">@Model.HtmlBody</textarea>
+                    </div>
+
+                    @* --- Előnézet --- *@
+                    <div class="mail-pane" data-pane="preview">
+                        <div class="mail-preview-bar">
+                            <span class="subject">Tárgy: <strong id="mailPreviewSubject"></strong></span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary on" data-viewport="desktop">Asztali</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-viewport="mobile">Mobil</button>
+                        </div>
+                        <div class="mail-preview-stage" id="mailPreviewStage">
+                            <iframe id="mailPreviewFrame" title="Email előnézet"></iframe>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <button type="submit" class="btn btn-primary">Mentés</button>
+                    <button type="button" class="btn btn-outline-primary" id="mailTestBtn"
+                            @(string.IsNullOrWhiteSpace(testAddress) ? "disabled" : "")>
+                        ✉️ Teszt email küldése
+                    </button>
+                    @if (!string.IsNullOrWhiteSpace(testAddress))
+                    {
+                        <span class="text-muted small">Címzett: @testAddress</span>
+                    }
+                </div>
+                <div id="mailFlash" class="mail-flash mt-2"></div>
+            </form>
+        </div>
+
+        <div class="col-xl-3">
+            <div class="card mb-3">
+                <div class="card-header fw-semibold">Használható jelölők</div>
+                <div class="card-body">
+                    <p class="small text-muted">Kattints egy jelölőre: a kurzorhoz szúrjuk be (és a vágólapra is másoljuk). Küldéskor a valós adatokra cserélődnek. Az eszköztár <strong>Jelölő</strong> menüjében is megtalálod őket.</p>
+                    @foreach (var (token, description) in BookingMailer.Placeholders)
+                    {
+                        <button type="button" class="mail-token" data-token="@token">
+                            <code>@token</code>
+                            <span class="desc">@description</span>
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-body small text-muted">
+                    <strong class="d-block mb-1 text-body">Tippek a levelekhez</strong>
+                    A levelezőprogramok nem támogatják a külső CSS-t: a formázás közvetlenül az elemekre
+                    kerül (<code>style="…"</code>). A képeket a szerkesztő automatikusan feltölti és teljes
+                    URL-lel hivatkozza; tartsd a szélességet 600 px alatt, hogy mobilon is jól nézzen ki.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@* Kész blokkok forrása — az eszköztár „Blokkok” menüje ezekből másol a kurzorhoz. *@
+<template id="block-details">
+    <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;">
+        <tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">Szállás</td><td style="padding:6px 10px;border-bottom:1px solid #eee;"><strong>{{apartman}}</strong></td></tr>
+        <tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">Érkezés</td><td style="padding:6px 10px;border-bottom:1px solid #eee;">{{erkezes}} ({{checkin}}-tól)</td></tr>
+        <tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">Távozás</td><td style="padding:6px 10px;border-bottom:1px solid #eee;">{{tavozas}} ({{checkout}}-ig)</td></tr>
+        <tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">Éjszakák</td><td style="padding:6px 10px;border-bottom:1px solid #eee;">{{ejszakak}}</td></tr>
+        <tr><td style="padding:6px 10px;border-bottom:1px solid #eee;">Vendégek</td><td style="padding:6px 10px;border-bottom:1px solid #eee;">{{felnottek}} felnőtt, {{gyerekek}} gyerek</td></tr>
+        <tr><td style="padding:6px 10px;">Teljes ár</td><td style="padding:6px 10px;"><strong>{{ar}}</strong></td></tr>
+    </table>
+</template>
+<template id="block-divider">
+    <hr style="border:none;border-top:1px solid #e3e7e4;margin:24px 0;"/>
+</template>
+<template id="block-signature">
+    <p style="margin-top:24px;">Üdvözlettel,<br/><strong>{{partnerNev}}</strong></p>
+    <p style="color:#888888;font-size:12px;">NTAK regisztrációs szám: {{ntakSzam}}</p>
+</template>
+
+@section Scripts {
+    @* TinyMCE 6 — MIT licencű, saját kiszolgálásból (wwwroot/lib/tinymce): nincs külső hívás,
+       nem kell licenckulcs és fiók. A 7-es ág már GPLv2+/fizetős, ezért maradunk a 6-oson. *@
+    <script src="~/lib/tinymce/tinymce.min.js"></script>
+    <script src="~/js/email-editor.js" asp-append-version="true"></script>
+}

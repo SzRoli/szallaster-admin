@@ -1,0 +1,114 @@
+@model AvailabilityRule
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Új naptár-szabály" : $"Naptár-szabály – {Model.Name}";
+    ViewData["RulesTab"] = "availability";
+    string[] honapok = { "", "Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December" };
+}
+
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+<partial name="_RulesTabs" />
+
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+<form asp-action="SaveAvailability" method="post">
+    <input type="hidden" asp-for="Id" />
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Mikor adható ki?</div>
+                <div class="card-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label">Szabály neve</label>
+                        <input asp-for="Name" class="form-control" placeholder="pl. Nyári szezon, hétvégi kiadás" required />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input asp-for="OpenAllYear" class="form-check-input" type="checkbox" id="openAllYear" />
+                            <label class="form-check-label" for="openAllYear">Egész évben kiadható</label>
+                        </div>
+                    </div>
+                    <div class="col-6 season-months">
+                        <label class="form-label">Kiadható ettől a hónaptól</label>
+                        <select asp-for="MonthFrom" class="form-select">
+                            @for (var m = 1; m <= 12; m++)
+                            {
+                                <option value="@m">@honapok[m]</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6 season-months">
+                        <label class="form-label">Eddig a hónapig</label>
+                        <select asp-for="MonthTo" class="form-select">
+                            @for (var m = 1; m <= 12; m++)
+                            {
+                                <option value="@m">@honapok[m]</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input asp-for="WeekendsOnly" class="form-check-input" type="checkbox" />
+                            <label asp-for="WeekendsOnly" class="form-check-label">Csak hétvégén adható ki (szombat–vasárnap éjszakák)</label>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Minimum éjszaka</label>
+                        <input asp-for="MinNights" type="number" min="1" max="365" class="form-control" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Maximum éjszaka</label>
+                        <input asp-for="MaxNights" type="number" min="1" max="365" class="form-control" />
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Érkezés és távozás</div>
+                <div class="card-body row g-3">
+                    <div class="col-6">
+                        <label class="form-label">Check-in ettől</label>
+                        <input asp-for="CheckInTime" type="time" class="form-control" />
+                        <div class="form-text">Ekkortól foglalható el az apartman.</div>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Check-out eddig</label>
+                        <input asp-for="CheckOutTime" type="time" class="form-control" />
+                        <div class="form-text">Eddig kell elhagyni az apartmant.</div>
+                    </div>
+                    <div class="col-12">
+                        <div class="small text-secondary">
+                            A takarítás beállítása (hossz, időzítés, takarító kontakt, emlékeztető) a szálláshelynél,
+                            a varázsló <b>Takarítás</b> lépésében van — onnan érvényes a szálláshely minden egységére.
+                            A takarítói linket a <a asp-controller="Cleaning" asp-action="Index">Takarítás</a> oldalon találod.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mb-4">
+        <button type="submit" class="btn btn-primary">Mentés</button>
+        <a asp-action="Availability" class="btn btn-outline-secondary">Mégse</a>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        (function () {
+            const toggle = document.getElementById('openAllYear');
+            function sync() {
+                document.querySelectorAll('.season-months select').forEach(s => s.disabled = toggle.checked);
+            }
+            toggle.addEventListener('change', sync);
+            sync();
+        })();
+
+    </script>
+}

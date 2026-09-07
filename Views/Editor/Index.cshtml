@@ -1,0 +1,66 @@
+@model Page
+@{
+    Layout = null;
+    var siteJson = SiteContent.FromJson((string)ViewBag.SiteJson).ToJson();
+    var pageJson = PageContent.FromJson(Model.JsonModel).ToJson();
+}
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Szerkesztő – @Model.Title</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/editor.css" asp-append-version="true" />
+</head>
+<body>
+    @Html.AntiForgeryToken()
+    <script type="application/json" id="model-data">{"site":@Html.Raw(siteJson),"page":@Html.Raw(pageJson)}</script>
+    <script type="application/json" id="editor-config">
+        {
+            "pageId": @Model.Id,
+            "title": @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Title)),
+            "slug": @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Slug)),
+            "partnerId": @Model.WorkspaceId,
+            "partnerSlug": @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string?)ViewBag.PartnerSlug)),
+            "isPublished": @(Model.IsPublished ? "true" : "false"),
+            "pages": @Html.Raw((string)ViewBag.PagesJson)
+        }
+    </script>
+
+    <div class="ed-topbar">
+        <div class="ed-topbar-left">
+            <a href="/Dashboard" class="btn btn-sm btn-outline-light">← Oldalaim</a>
+            <span class="ed-title">@Model.Title</span>
+        </div>
+        <div class="ed-topbar-right">
+            <span id="saveStatus" class="ed-save-status"></span>
+            <button id="btnPreviewTab" class="btn btn-sm btn-outline-light" title="Megnyitás másik monitoron, szinkronizálva">⧉ Preview másik ablakban</button>
+            <button id="btnLive" class="btn btn-sm btn-outline-light" title="A publikált oldal megnyitása — itt a linkek/gombok is működnek">🌐 Élő oldal</button>
+            <button id="btnPublish" class="btn btn-sm btn-warning">Publikálás</button>
+            <button id="btnSave" class="btn btn-sm btn-success">Mentés</button>
+        </div>
+    </div>
+
+    <div class="ed-main">
+        <aside class="ed-panel" id="panel">
+            <!-- A bal oldali vezérlőket a JS építi fel a modellből (univerzális, akárhány elem). -->
+        </aside>
+        <section class="ed-preview">
+            <div class="ed-preview-bar">
+                <span class="ed-preview-label">Élő előnézet</span>
+                <div class="ed-viewport-toggle">
+                    <button data-vp="100%" class="active">Asztali</button>
+                    <button data-vp="768px">Tablet</button>
+                    <button data-vp="390px">Mobil</button>
+                </div>
+            </div>
+            <div class="ed-preview-stage">
+                <iframe id="previewFrame" title="Előnézet"></iframe>
+            </div>
+        </section>
+    </div>
+
+    <script src="~/js/editor.js" asp-append-version="true"></script>
+</body>
+</html>

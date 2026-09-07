@@ -1,0 +1,355 @@
+@inject foglalas.Services.CurrentWorkspaceService WorkspaceService
+@inject foglalas.Services.SubscriptionService SubscriptionService
+@inject Microsoft.Extensions.Options.IOptions<foglalas.Services.AppOptions> AppOpt
+@inject Microsoft.Extensions.Options.IOptions<foglalas.Services.GoogleOptions> GoogleOpt
+@inject Microsoft.Extensions.Options.IOptions<foglalas.Services.Ai.AiOptions> AiOpt
+@{
+    var controller = (string?)ViewContext.RouteData.Values["controller"] ?? "";
+    var action = (string?)ViewContext.RouteData.Values["action"] ?? "";
+    string Active(params string[] controllers) => controllers.Contains(controller) ? "active" : "";
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var workspaces = isAuth ? await WorkspaceService.ListForCurrentPartnerAsync() : new List<foglalas.Models.Workspace>();
+    var currentWorkspaceId = isAuth ? await WorkspaceService.GetIdAsync() : 0;
+    var (trial, activeSub) = isAuth ? await SubscriptionService.GetStatusForCurrentPartnerAsync() : default;
+
+    // --- Kereső-optimalizálás ---
+    // Csak a PublicPages-ben felsorolt oldalak indexelhetők; minden más (a bejelentkezés
+    // mögötti felület, a belépés, a hibaoldal) kifejezett "noindex" fejlécet kap. Így nem
+    // fordulhat elő, hogy egy belső oldal a találatok közé kerül.
+    var path = Context.Request.Path.HasValue ? Context.Request.Path.Value! : "/";
+    var seoPage = foglalas.Services.PublicPages.Find(path);
+    var portalUrl = (AppOpt.Value.BaseUrl ?? "").TrimEnd('/');
+    var adminUrl = (string.IsNullOrWhiteSpace(AppOpt.Value.AdminBaseUrl)
+        ? $"{Context.Request.Scheme}://{Context.Request.Host}"
+        : AppOpt.Value.AdminBaseUrl).TrimEnd('/');
+    // A canonical mindig a lekérdezés-paraméterek NÉLKÜLI útvonal (pl. a ?returnUrl= nem
+    // hoz létre új oldalt), és a záró perjel nélküli alak, hogy egy tartalom egy URL legyen.
+    var canonical = adminUrl + (path == "/" ? "/" : path.TrimEnd('/'));
+    var metaDescription = ViewData["Description"] as string ?? seoPage?.MetaDescription
+        ?? "Szálláskezelő és foglalási rendszer szállásadóknak: naptár, árazás, vendéglevelek és saját foglalható weboldal egy helyen.";
+    var pageTitle = seoPage?.Title ?? $"{ViewData["Title"]} · {foglalas.Services.PublicPages.Brand}";
+    var analyticsId = GoogleOpt.Value.AnalyticsId;
+    var gscCode = GoogleOpt.Value.SearchConsoleVerification;
+}
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>@pageTitle</title>
+    <meta name="description" content="@metaDescription"/>
+    @if (seoPage is not null)
+    {
+        <link rel="canonical" href="@canonical"/>
+        <meta name="robots" content="index, follow, max-image-preview:large"/>
+
+        @* Közösségi megosztás (Facebook, LinkedIn, Twitter/X) — enélkül a link csupasz URL-ként jelenik meg. *@
+        <meta property="og:type" content="website"/>
+        <meta property="og:site_name" content="@foglalas.Services.PublicPages.Brand"/>
+        <meta property="og:locale" content="hu_HU"/>
+        <meta property="og:title" content="@pageTitle"/>
+        <meta property="og:description" content="@metaDescription"/>
+        <meta property="og:url" content="@canonical"/>
+        <meta name="twitter:card" content="summary_large_image"/>
+        <meta name="twitter:title" content="@pageTitle"/>
+        <meta name="twitter:description" content="@metaDescription"/>
+    }
+    else
+    {
+        <meta name="robots" content="noindex, nofollow"/>
+    }
+
+    @* Search Console tulajdon-hitelesítés. Minden oldalra kimegy, hogy a hitelesítés akkor is
+       sikerüljön, ha a Google nem a kezdőlapot kéri le hozzá. Üres beállításnál nem kerül ki. *@
+    @if (!string.IsNullOrWhiteSpace(gscCode))
+    {
+        <meta name="google-site-verification" content="@gscCode"/>
+    }
+
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/css/landing.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/css/ai-helper.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/foglalas.styles.css" asp-append-version="true"/>
+    @await RenderSectionAsync("Styles", required: false)
+
+    @* Google Analytics 4 — csak a bejelentkezés ELŐTTI (marketing) oldalakon. A belépés utáni
+       használatot a beépített Analitika oldal méri; ha a kettőt egy GA4 tulajdonba engednénk,
+       a napi munkamenetek elnyomnák a partnerszerzés forgalmát. Üres azonosítónál nem tölt be. *@
+    @if (!isAuth && !string.IsNullOrWhiteSpace(analyticsId))
+    {
+        <script async src="https://www.googletagmanager.com/gtag/js?id=@analyticsId"></script>
+        <script>
+            window.dataLayer = window.dataLayer || [];
+            function gtag() { dataLayer.push(arguments); }
+            gtag('js', new Date());
+            gtag('config', '@analyticsId');
+        </script>
+    }
+</head>
+<body class="@(isAuth ? "admin" : "landing")">
+@if (isAuth)
+{
+    <div class="adm-shell">
+        <aside class="adm-sidebar">
+            <a class="adm-brand" asp-controller="Dashboard" asp-action="Index">
+                <span class="logo">🏡</span> Foglalás
+            </a>
+            <div class="adm-workspace">
+                @if (workspaces.Count > 1)
+                {
+                    <form asp-controller="Workspaces" asp-action="Switch" method="post" class="adm-ws-switch">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                        <select name="id" onchange="this.form.submit()">
+                            @foreach (var w in workspaces)
+                            {
+                                <option value="@w.Id" selected="@(w.Id == currentWorkspaceId)">@w.Name</option>
+                            }
+                        </select>
+                    </form>
+                }
+                else if (workspaces.Count == 1)
+                {
+                    <div class="adm-ws-single" title="@workspaces[0].Name">@workspaces[0].Name</div>
+                }
+                <a class="adm-ws-manage" asp-controller="Workspaces" asp-action="Index" title="Munkaterületek kezelése">⚙️</a>
+            </div>
+            <nav class="adm-nav">
+                <div class="nav-label">Áttekintés</div>
+                <a class="@(controller == "Dashboard" && action == "Index" ? "active" : "")" asp-controller="Dashboard" asp-action="Index">📊 Vezérlőpult</a>
+
+                <div class="nav-label">Szállások</div>
+                <a class="@Active("Properties")" asp-controller="Properties" asp-action="Index">🏢 Szálláshelyek</a>
+                <a class="@Active("HostUnits")" asp-controller="HostUnits" asp-action="Index">🏛️ Vendéglátó egységek</a>
+                <a class="@Active("Calendar")" asp-controller="Calendar" asp-action="Index">📅 Naptár</a>
+                <a class="@Active("Ical")" asp-controller="Ical" asp-action="Index">🔄 Csatorna-szinkron</a>
+                <a class="@Active("Cleaning")" asp-controller="Cleaning" asp-action="Index">🧹 Takarítás</a>
+                <a class="@Active("Reports")" asp-controller="Reports" asp-action="Ifa">🧾 IFA kimutatás</a>
+
+                <div class="nav-label">Megjelenés</div>
+                <a class="@(controller == "Editor" || (controller == "Dashboard" && action == "Pages") ? "active" : "")" asp-controller="Dashboard" asp-action="Pages">🎨 Weboldalaim</a>
+                <a class="@Active("Settings")" asp-controller="Settings" asp-action="Index">🛠️ Beállítások</a>
+                <a class="@Active("Subscription")" asp-controller="Subscription" asp-action="Index">💳 Előfizetés</a>
+
+                @if (User.IsInRole("Admin"))
+                {
+                    <div class="nav-label">Rendszer</div>
+                    <a class="@Active("Admin")" asp-controller="Admin" asp-action="Changelog">🧾 Verziók</a>
+                    <a class="@(controller == "Admin" && action == "Commissions" ? "active" : "")" asp-controller="Admin" asp-action="Commissions">📊 Jutalékok</a>
+                    <a class="@(controller == "Admin" && action == "Subscriptions" ? "active" : "")" asp-controller="Admin" asp-action="Subscriptions">💳 Előfizetés-kezelés</a>
+                    <a class="@(controller == "Admin" && (action == "Emails" || action == "EmailDetail") ? "active" : "")" asp-controller="Admin" asp-action="Emails">✉️ Emailek</a>
+                    <a class="@(controller == "Admin" && action == "Logs" ? "active" : "")" asp-controller="Admin" asp-action="Logs">🪵 Napló</a>
+                    <a class="@(controller == "Admin" && action == "Ical" ? "active" : "")" asp-controller="Admin" asp-action="Ical">🔄 iCal szinkron</a>
+                    <a class="@(controller == "Admin" && action == "Analytics" ? "active" : "")" asp-controller="Admin" asp-action="Analytics">📈 Analitika</a>
+                }
+            </nav>
+            @if (isAuth && !User.IsInRole("Admin"))
+            {
+                <div class="adm-trial-badge @(trial.InTrial && trial.DaysLeft <= 5 ? "warn" : "")">
+                    @if (trial.InTrial)
+                    {
+                        <span>⏳ Próbaidő: @trial.DaysLeft nap</span>
+                    }
+                    else if (activeSub?.Plan is not null)
+                    {
+                        <span>✅ @activeSub.Plan.Name</span>
+                    }
+                    else
+                    {
+                        <span>🔒 Nincs aktív csomag</span>
+                    }
+                </div>
+            }
+            <div class="adm-user">
+                <div class="email">@User.Identity!.Name</div>
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit" class="btn btn-sm btn-outline-light">Kilépés</button>
+                </form>
+            </div>
+        </aside>
+        <main class="adm-content">
+            @RenderBody()
+        </main>
+    </div>
+
+    <form id="bugReportTokenForm">@Html.AntiForgeryToken()</form>
+    <div class="bug-fab-wrap">
+        <div class="bug-fab-menu" id="bugFabMenu">
+            <button type="button" class="bug-fab-item bug-fab-report" id="bugReportOpen" title="Hibajelentés">🐞</button>
+            @if (AiOpt.Value.Enabled)
+            {
+                <button type="button" class="bug-fab-item bug-fab-ai" id="aiHelperOpen" title="AI súgó">💬</button>
+            }
+        </div>
+        <button type="button" class="bug-fab-main" id="bugFabToggle" aria-label="Menü">＋</button>
+    </div>
+
+    <div class="modal fade" id="bugReportModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">🐞 Hibajelentés</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+                </div>
+                <div class="modal-body">
+                    <label for="bugReportMessage" class="form-label">Mit tapasztaltál?</label>
+                    <textarea id="bugReportMessage" class="form-control" rows="5" placeholder="Írd le a hibát, amit találtál…"></textarea>
+                    <div id="bugReportFeedback" class="small mt-2"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégse</button>
+                    <button type="button" class="btn btn-danger" id="bugReportSend">Küldés</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (AiOpt.Value.Enabled)
+    {
+        @await Html.PartialAsync("_AiHelper")
+    }
+
+    <script>
+        (function () {
+            var wrap = document.querySelector('.bug-fab-wrap');
+            var toggle = document.getElementById('bugFabToggle');
+            var openBtn = document.getElementById('bugReportOpen');
+            var sendBtn = document.getElementById('bugReportSend');
+            var textarea = document.getElementById('bugReportMessage');
+            var feedback = document.getElementById('bugReportFeedback');
+            var modalEl = document.getElementById('bugReportModal');
+            // A bootstrap bundle csak a lap alján töltődik be, ez a blokk viszont előbb fut —
+            // ezért a modal példányt csak kattintáskor kérjük el, nem itt.
+            function modal() { return bootstrap.Modal.getOrCreateInstance(modalEl); }
+            var token = document.querySelector('#bugReportTokenForm input[name="__RequestVerificationToken"]').value;
+
+            toggle.addEventListener('click', function () {
+                wrap.classList.toggle('open');
+            });
+            document.addEventListener('click', function (e) {
+                if (!wrap.contains(e.target)) wrap.classList.remove('open');
+            });
+
+            var aiBtn = document.getElementById('aiHelperOpen');
+            if (aiBtn) {
+                aiBtn.addEventListener('click', function () {
+                    wrap.classList.remove('open');
+                    if (window.aiHelperToggle) window.aiHelperToggle();
+                });
+            }
+
+            openBtn.addEventListener('click', function () {
+                wrap.classList.remove('open');
+                feedback.textContent = '';
+                feedback.className = 'small mt-2';
+                textarea.value = '';
+                modal().show();
+            });
+
+            sendBtn.addEventListener('click', function () {
+                var message = textarea.value.trim();
+                if (!message) {
+                    feedback.textContent = 'Írj be egy megjegyzést.';
+                    feedback.className = 'small mt-2 text-danger';
+                    return;
+                }
+                sendBtn.disabled = true;
+                feedback.textContent = 'Küldés…';
+                feedback.className = 'small mt-2 text-muted';
+
+                var body = new URLSearchParams();
+                body.set('message', message);
+
+                fetch('@Url.Action("ReportBug", "Support")', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': token
+                    },
+                    body: body.toString()
+                })
+                    .then(function (r) { return r.json().then(function (json) { return { ok: r.ok, json: json }; }); })
+                    .then(function (res) {
+                        sendBtn.disabled = false;
+                        if (res.ok && res.json.ok) {
+                            feedback.textContent = 'Elküldve, köszönjük!';
+                            feedback.className = 'small mt-2 text-success';
+                            setTimeout(function () { modal().hide(); }, 900);
+                        } else {
+                            feedback.textContent = (res.json && res.json.error) || 'Hiba történt a küldés közben.';
+                            feedback.className = 'small mt-2 text-danger';
+                        }
+                    })
+                    .catch(function () {
+                        sendBtn.disabled = false;
+                        feedback.textContent = 'Hiba történt a küldés közben.';
+                        feedback.className = 'small mt-2 text-danger';
+                    });
+            });
+        })();
+    </script>
+}
+else
+{
+    <header class="ld-topbar">
+        <div class="inner">
+            <a class="ld-brand" asp-controller="Home" asp-action="Index">
+                <span class="logo">🏡</span> @foglalas.Services.PublicPages.Brand
+            </a>
+            <div class="nav-actions">
+                <a class="ld-btn ld-btn-outline hide-sm" asp-controller="Home" asp-action="Funkciok">Funkciók</a>
+                <a class="ld-btn ld-btn-outline hide-sm" asp-controller="Home" asp-action="Arak">Árak</a>
+                <a class="ld-btn ld-btn-outline" asp-controller="Account" asp-action="Login">Belépés</a>
+                <a class="ld-btn ld-btn-primary" asp-controller="Account" asp-action="Register">Regisztráció</a>
+            </div>
+        </div>
+    </header>
+    <main role="main">
+        @RenderBody()
+    </main>
+    @* Belső linkháló: minden publikus oldalról elérhető minden másik, és a portál
+       beszálló oldalai is — így a kereső egy bejárással végigmegy a teljes csoporton. *@
+    <footer class="ld-footer">
+        <div class="ld-foot-nav">
+            <div>
+                <h3>Szállástér partner</h3>
+                <ul>
+                    @foreach (var p in foglalas.Services.PublicPages.Nav)
+                    {
+                        <li><a href="@p.Path">@p.NavLabel</a></li>
+                    }
+                    <li><a asp-controller="Home" asp-action="Privacy">Adatvédelem</a></li>
+                </ul>
+            </div>
+            <div>
+                <h3>Szállástípusok</h3>
+                <ul>
+                    @foreach (var link in foglalas.Services.PublicPages.PortalLandingPages)
+                    {
+                        <li><a href="@portalUrl/@link.Slug">@link.Label</a></li>
+                    }
+                </ul>
+            </div>
+            <div>
+                <h3>Vendégeknek</h3>
+                <ul>
+                    <li><a href="@portalUrl/">Szállás kereső</a></li>
+                    <li><a href="@portalUrl/Home/Partnereknek">Szállásadóknak</a></li>
+                    <li><a href="@portalUrl/kapcsolat">Kapcsolat</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="inner">
+            <span>🏡 <strong>@foglalas.Services.PublicPages.Brand</strong> — szálláskezelés és saját weboldal egy helyen</span>
+            <span>&copy; @DateTime.Now.Year · @AppOpt.Value.SupportEmail</span>
+        </div>
+    </footer>
+}
+<script src="~/lib/jquery/dist/jquery.min.js"></script>
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/site.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

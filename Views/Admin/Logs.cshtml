@@ -1,0 +1,137 @@
+@model List<foglalas.Models.LogEntry>
+@{
+    ViewData["Title"] = "Napló";
+    var from = (DateTime?)ViewData["From"];
+    var to = (DateTime?)ViewData["To"];
+    var partnerId = (int?)ViewData["PartnerId"];
+    var level = (foglalas.Models.LogLevelKind?)ViewData["Level"];
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Élő napló</h1>
+        <div class="sub">Hibák, figyelmeztetések és események — nyitva tartva 3 percenként automatikusan frissül.</div>
+    </div>
+</div>
+
+<form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3" id="logFilters">
+    <div>
+        <label class="form-label small mb-1">Ettől</label>
+        <input type="datetime-local" name="from" class="form-control" value="@from?.ToString("yyyy-MM-ddTHH:mm")"/>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Eddig</label>
+        <input type="datetime-local" name="to" class="form-control" value="@to?.ToString("yyyy-MM-ddTHH:mm")"/>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Partner Id</label>
+        <input type="number" name="partnerId" class="form-control" style="width:110px;" value="@partnerId"/>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Szint</label>
+        <select name="level" class="form-select">
+            <option value="">Összes</option>
+            <option value="Info" selected="@(level == foglalas.Models.LogLevelKind.Info)">Info</option>
+            <option value="Warning" selected="@(level == foglalas.Models.LogLevelKind.Warning)">Warning</option>
+            <option value="Error" selected="@(level == foglalas.Models.LogLevelKind.Error)">Error</option>
+        </select>
+    </div>
+    <button type="submit" class="btn btn-outline-secondary">Szűrés</button>
+    <span class="small text-secondary ms-2" id="refreshHint">Automatikus frissítés: <span id="refreshCountdown">3:00</span></span>
+</form>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle small" id="logTable">
+            <thead>
+            <tr>
+                <th>Időpont</th>
+                <th>Szint</th>
+                <th>Partner</th>
+                <th>Forrás</th>
+                <th>Művelet</th>
+                <th>Üzenet</th>
+                <th>Útvonal</th>
+            </tr>
+            </thead>
+            <tbody id="logTableBody">
+            @foreach (var l in Model)
+            {
+                <tr>
+                    <td class="text-nowrap">@l.TimestampUtc.ToLocalTime().ToString("yyyy.MM.dd. HH:mm:ss")</td>
+                    <td>
+                        @switch (l.Level)
+                        {
+                            case foglalas.Models.LogLevelKind.Error:
+                                <span class="badge text-bg-danger">Error</span>
+                                break;
+                            case foglalas.Models.LogLevelKind.Warning:
+                                <span class="badge text-bg-warning">Warning</span>
+                                break;
+                            default:
+                                <span class="badge text-bg-secondary">Info</span>
+                                break;
+                        }
+                    </td>
+                    <td>@(l.PartnerId?.ToString() ?? "—")</td>
+                    <td>@l.Source</td>
+                    <td>@l.Action</td>
+                    <td>@l.Message</td>
+                    <td class="text-secondary">@l.RequestPath</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var REFRESH_MS = 180000;
+            var remaining = REFRESH_MS / 1000;
+            var countdownEl = document.getElementById('refreshCountdown');
+
+            setInterval(function () {
+                remaining--;
+                if (remaining <= 0) remaining = REFRESH_MS / 1000;
+                var m = Math.floor(remaining / 60), s = remaining % 60;
+                countdownEl.textContent = m + ':' + (s < 10 ? '0' : '') + s;
+            }, 1000);
+
+            function levelBadge(level) {
+                if (level === 'Error') return '<span class="badge text-bg-danger">Error</span>';
+                if (level === 'Warning') return '<span class="badge text-bg-warning">Warning</span>';
+                return '<span class="badge text-bg-secondary">Info</span>';
+            }
+
+            function esc(s) {
+                var div = document.createElement('div');
+                div.textContent = s ?? '';
+                return div.innerHTML;
+            }
+
+            function refresh() {
+                var params = new URLSearchParams(new FormData(document.getElementById('logFilters')));
+                fetch('@Url.Action("LogsData")?' + params.toString())
+                    .then(function (r) { return r.json(); })
+                    .then(function (rows) {
+                        var body = document.getElementById('logTableBody');
+                        body.innerHTML = rows.map(function (l) {
+                            return '<tr>' +
+                                '<td class="text-nowrap">' + esc(l.timestamp) + '</td>' +
+                                '<td>' + levelBadge(l.level) + '</td>' +
+                                '<td>' + (l.partnerId ?? '—') + '</td>' +
+                                '<td>' + esc(l.source) + '</td>' +
+                                '<td>' + esc(l.action) + '</td>' +
+                                '<td>' + esc(l.message) + '</td>' +
+                                '<td class="text-secondary">' + esc(l.requestPath) + '</td>' +
+                                '</tr>';
+                        }).join('');
+                    });
+            }
+
+            setInterval(refresh, REFRESH_MS);
+        })();
+    </script>
+}

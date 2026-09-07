@@ -1,0 +1,49 @@
+﻿@model Property
+@inject Microsoft.Extensions.Options.IOptions<foglalas.Services.GoogleOptions> GoogleOpt
+@{
+    ViewData["Title"] = Model is null ? "Új szálláshely" : $"Szálláshely szerkesztése — {Model.Name}";
+    // A Maps JS API kulcsa a böngészőbe kerül — a Cloud Console-ban HTTP-referrer megkötés véd.
+    var mapsKey = GoogleOpt.Value.MapsApiKey;
+}
+
+<link rel="stylesheet" href="~/css/wizard.css" asp-append-version="true"/>
+
+@Html.AntiForgeryToken()
+
+<div id="wizardApp" class="wiz" aria-live="polite"></div>
+
+<script>
+    window.WIZ_BOOT = @Html.Raw((string)ViewBag.Bootstrap);
+    window.WIZ_URLS = {
+        saveType: '@Url.Action("SaveType")',
+        saveBasics: '@Url.Action("SaveBasics")',
+        saveAddress: '@Url.Action("SaveAddress")',
+        saveHost: '@Url.Action("SaveHost")',
+        hostUnitsList: '@Url.Action("HostUnitsJson")',
+        saveDescription: '@Url.Action("SaveDescription")',
+        uploadPhotos: '@Url.Action("UploadPhotos")',
+        deletePhoto: '@Url.Action("DeletePhoto")',
+        orderPhotos: '@Url.Action("OrderPhotos")',
+        saveRooms: '@Url.Action("SaveRooms")',
+        saveMeals: '@Url.Action("SaveMeals")',
+        saveAmenities: '@Url.Action("SaveAmenities")',
+        saveConditions: '@Url.Action("SaveConditions")',
+        saveTimes: '@Url.Action("SaveTimes")',
+        saveCleaning: '@Url.Action("SaveCleaning")',
+        saveRates: '@Url.Action("SaveRates")',
+        saveStepReached: '@Url.Action("SaveStepReached")',
+        complete: '@Url.Action("Complete")',
+        index: '@Url.Action("Index")'
+    };
+</script>
+<script>
+    window.WIZ_MAPS = { key: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(mapsKey ?? "")) };
+</script>
+<script src="~/js/address-picker.js" asp-append-version="true"></script>
+<script src="~/js/wizard.js" asp-append-version="true"></script>
+@if (!string.IsNullOrWhiteSpace(mapsKey))
+{
+    @* A wizMapsReady callback-et az address-picker.js definiálja, ezért az mindenképp előbb töltődik. *@
+    <script async defer
+            src="https://maps.googleapis.com/maps/api/js?key=@Uri.EscapeDataString(mapsKey)&libraries=places,marker,geocoding&callback=wizMapsReady&loading=async&language=hu&region=HU"></script>
+}

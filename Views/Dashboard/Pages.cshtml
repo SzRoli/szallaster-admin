@@ -1,0 +1,128 @@
+@using foglalas.Services
+@inject Microsoft.Extensions.Options.IOptions<AppOptions> AppOpts
+@model List<Page>
+@{
+    ViewData["Title"] = "Weboldalaim";
+    // A vendégeknek szánt link mindig a publikus (szallaster.hu) domainre mutasson, ne az admin felület hostjára.
+    var baseUrl = AppOpts.Value.BaseUrl.TrimEnd('/');
+    var workspaceId = (int)ViewBag.WorkspaceId;
+    var workspaceSlug = (string?)ViewBag.WorkspaceSlug;
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Weboldalaim</h1>
+        <div class="sub">Saját, testreszabható oldalak a vendégeidnek — kezdőlap, bemutatkozás, programok, kapcsolat. A vizuális szerkesztővel kód nélkül állíthatod össze őket.</div>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@* ---- Megosztható vendéglink ---- *@
+<div class="card mb-4 adm-share">
+    <div class="card-header">📤 Oszd meg a vendégeiddel — bejelentkezés nélkül működik</div>
+    <div class="card-body">
+        <p class="small text-muted mb-2">
+            Ezt a linket bárkinek továbbküldheted (email, Messenger, SMS): a vendég megnézheti a szállásaidat,
+            és a foglalás gombbal azonnal foglalhat is — regisztráció és belépés nélkül.
+        </p>
+        <div class="input-group mb-2">
+            <span class="input-group-text">🛏 Szállások + foglalás</span>
+            <input type="text" class="form-control" readonly id="shareBooking"
+                   value="@baseUrl@Slugs.BookingUrl(workspaceId, workspaceSlug)" onclick="this.select()" />
+            <button type="button" class="btn btn-primary" data-copy="#shareBooking">Másolás</button>
+        </div>
+        @foreach (var pg in Model.Where(p => p.IsPublished))
+        {
+            <div class="input-group mb-2">
+                <span class="input-group-text">📄 @pg.Title</span>
+                <input type="text" class="form-control" readonly id="share_@pg.Id"
+                       value="@baseUrl@Slugs.PageUrl(pg.WorkspaceId, workspaceSlug, pg.Slug)" onclick="this.select()" />
+                <button type="button" class="btn btn-outline-primary" data-copy="#share_@pg.Id">Másolás</button>
+            </div>
+        }
+        @if (!Model.Any(p => p.IsPublished))
+        {
+            <div class="form-text">💡 Ha publikálsz egy saját oldalt a szerkesztőben, annak a linkje is megjelenik itt.</div>
+        }
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <form asp-controller="Dashboard" asp-action="Create" method="post" class="row g-2 align-items-end">
+            <div class="col-md-8">
+                <label class="form-label" for="title">Új oldal címe</label>
+                <input type="text" id="title" name="title" class="form-control" placeholder="pl. Panoráma vendégház – Kezdőlap" required />
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-primary w-100">✨ Új oldal létrehozása</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (!Model.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">🎨</div>
+        <div class="ttl">Még nincs saját oldalad</div>
+        <p>Hozz létre egyet fent — kész sablonokból pár perc alatt összeállíthatod, és a vendégeid egy saját linken érik el.</p>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Cím</th>
+                        <th>Azonosító</th>
+                        <th>Állapot</th>
+                        <th>Módosítva</th>
+                        <th class="text-end">Műveletek</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var pg in Model)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@pg.Title</td>
+                            <td><code>@pg.Slug</code></td>
+                            <td>
+                                @if (pg.IsPublished)
+                                {
+                                    <span class="badge bg-success">Publikálva</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Piszkozat</span>
+                                }
+                            </td>
+                            <td>@pg.UpdatedAtUtc.ToLocalTime().ToString("yyyy.MM.dd HH:mm")</td>
+                            <td class="text-end">
+                                <a asp-controller="Editor" asp-action="Index" asp-route-id="@pg.Id" class="btn btn-sm btn-outline-primary">Szerkesztés</a>
+                                @if (pg.IsPublished)
+                                {
+                                    <a href="@baseUrl@Slugs.PageUrl(pg.WorkspaceId, workspaceSlug, pg.Slug)" target="_blank" class="btn btn-sm btn-outline-secondary">Megnyitás</a>
+                                }
+                                <form asp-controller="Dashboard" asp-action="Delete" asp-route-id="@pg.Id" method="post" class="d-inline"
+                                      onsubmit="return confirm('Biztosan törlöd ezt az oldalt?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Törlés</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

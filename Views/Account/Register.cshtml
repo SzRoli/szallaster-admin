@@ -1,0 +1,71 @@
+@model RegisterViewModel
+@{
+    ViewData["Title"] = "Regisztráció";
+}
+
+<div class="ld-auth">
+    <div class="ld-auth-side">
+        <h2>Pár perc, és élesben vagy 🚀</h2>
+        <p>A regisztráció ingyenes — nincs bankkártya, nincs apró betű. Ezt kapod:</p>
+        <ul>
+            <li><span class="i">🏠</span> Korlátlan szállás: apartman, faház, szoba — képekkel, felszereltséggel</li>
+            <li><span class="i">📅</span> Foglalási naptár jóváhagyással, zárolással, takarítás-ütemezéssel</li>
+            <li><span class="i">💰</span> Szezonális és napi árazás magyar ünnepnaptárral</li>
+            <li><span class="i">🎨</span> Saját weboldal-készítő élő előnézettel</li>
+            <li><span class="i">🔗</span> Megosztható vendéglink — regisztráció nélküli foglalással</li>
+        </ul>
+    </div>
+    <div class="ld-auth-form">
+        <div class="ld-auth-card">
+            <div class="card-inner">
+                <h1>Partner regisztráció</h1>
+                <div class="sub">Hozd létre a fiókod, és vidd fel az első szállásod.</div>
+
+                @if (TempData["ExternalLoginError"] is string externalError)
+                {
+                    <div class="alert alert-danger py-2 px-3 small">@externalError</div>
+                }
+
+                <partial name="_GoogleButton" model="@((string?)null)" />
+
+                <form asp-controller="Account" asp-action="Register" method="post">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Email" class="form-label"></label>
+                        <input asp-for="Email" class="form-control" autocomplete="username" />
+                        <span asp-validation-for="Email" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="DisplayName" class="form-label"></label>
+                        <input asp-for="DisplayName" class="form-control" placeholder="pl. Panoráma Vendégház" />
+                        <span asp-validation-for="DisplayName" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Password" class="form-label"></label>
+                        <input asp-for="Password" class="form-control" autocomplete="new-password" />
+                        <span asp-validation-for="Password" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="ConfirmPassword" class="form-label"></label>
+                        <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
+                        <span asp-validation-for="ConfirmPassword" class="text-danger"></span>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">Fiók létrehozása →</button>
+                </form>
+
+                <p class="alt">
+                    Van már fiókod? <a asp-controller="Account" asp-action="Login">Belépés</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

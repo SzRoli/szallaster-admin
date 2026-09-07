@@ -1,0 +1,158 @@
+@using foglalas.Services
+@model List<foglalas.Models.Subscription>
+@{
+    ViewData["Title"] = "Előfizetések";
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Előfizetések</h1>
+        <div class="sub">Minden partner előfizetése — dátum-módosítás, szüneteltetés és lemondás Stripe-szinkronnal.</div>
+    </div>
+    <div class="actions">
+        <form method="get" class="d-flex gap-2">
+            <input type="text" name="q" class="form-control" placeholder="Keresés email/név szerint" value="@ViewData["Query"]"/>
+            <button type="submit" class="btn btn-outline-secondary">Keresés</button>
+        </form>
+    </div>
+</div>
+
+@if (ViewData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (ViewData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">💳</div>
+        <div class="ttl">Nincs találat</div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                <tr>
+                    <th>Partner</th>
+                    <th>Csomag</th>
+                    <th>Ciklus</th>
+                    <th>Forrás</th>
+                    <th>Állapot</th>
+                    <th>Kezdve</th>
+                    <th>Jelenlegi időszak vége</th>
+                    <th class="text-end">Műveletek</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var s in Model)
+                {
+                    var partnerName = s.Partner is null ? $"#{s.PartnerId}" : (s.Partner.DisplayName ?? s.Partner.Email);
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@partnerName</div>
+                            @if (s.Partner is not null)
+                            {
+                                <div class="small text-secondary">@s.Partner.Email</div>
+                            }
+                        </td>
+                        <td>@(s.Plan?.Name ?? "—")</td>
+                        <td>@PlanPricing.CycleLabel(s.Cycle)</td>
+                        <td>@(s.Provider == foglalas.Models.PaymentProvider.Stripe ? "Stripe" : "Kézi")</td>
+                        <td>
+                            @switch (s.Status)
+                            {
+                                case foglalas.Models.SubscriptionStatus.Active:
+                                    <span class="badge text-bg-success">Aktív</span>
+                                    break;
+                                case foglalas.Models.SubscriptionStatus.Paused:
+                                    <span class="badge text-bg-warning">Szüneteltetve</span>
+                                    break;
+                                default:
+                                    <span class="badge text-bg-secondary">Lemondva</span>
+                                    break;
+                            }
+                            @if (s.CancelAtPeriodEnd && s.Status == foglalas.Models.SubscriptionStatus.Active)
+                            {
+                                <div class="small text-danger mt-1">Lemondás ütemezve</div>
+                            }
+                            @if (s.StripeStatus == "past_due")
+                            {
+                                <div class="small text-warning-emphasis mt-1">⚠️ Fizetési gond</div>
+                            }
+                        </td>
+                        <td class="small">@s.StartedAtUtc.ToLocalTime().ToString("yyyy.MM.dd.")</td>
+                        <td class="small">@(s.CurrentPeriodEndUtc?.ToLocalTime().ToString("yyyy.MM.dd.") ?? "—")</td>
+                        <td class="text-end">
+                            <div class="d-flex gap-1 justify-content-end flex-wrap">
+                                @if (s.Provider == foglalas.Models.PaymentProvider.Stripe && s.Status != foglalas.Models.SubscriptionStatus.Cancelled)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#dateModal-@s.Id">Dátum</button>
+                                }
+                                @if (s.Status == foglalas.Models.SubscriptionStatus.Active)
+                                {
+                                    <form asp-action="SubscriptionPause" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@s.Id"/>
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary">Szüneteltet</button>
+                                    </form>
+                                }
+                                else if (s.Status == foglalas.Models.SubscriptionStatus.Paused)
+                                {
+                                    <form asp-action="SubscriptionResume" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@s.Id"/>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Feloldás</button>
+                                    </form>
+                                }
+                                @if (s.Status != foglalas.Models.SubscriptionStatus.Cancelled && !s.CancelAtPeriodEnd)
+                                {
+                                    <form asp-action="SubscriptionCancel" method="post" class="d-inline"
+                                          onsubmit="return confirm('Biztosan lemondod @partnerName előfizetését?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@s.Id"/>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Lemondás</button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+
+                    @if (s.Provider == foglalas.Models.PaymentProvider.Stripe)
+                    {
+                        <div class="modal fade" id="dateModal-@s.Id" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <form asp-action="SubscriptionSetDate" method="post" class="modal-content">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@s.Id"/>
+                                    <div class="modal-header">
+                                        <h5 class="modal-title">Dátum módosítása — @partnerName</h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <label class="form-label">Új megújulási dátum</label>
+                                        <input type="date" name="newDate" class="form-control" required
+                                               min="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")"
+                                               value="@(s.CurrentPeriodEndUtc?.ToLocalTime().ToString("yyyy-MM-dd"))"/>
+                                        <div class="small text-secondary mt-2">Csak a dátum tolódik/rövidül — nincs azonnali terhelés vagy jóváírás.</div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégse</button>
+                                        <button type="submit" class="btn btn-primary">Mentés</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

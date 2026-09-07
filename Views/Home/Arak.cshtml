@@ -1,0 +1,117 @@
+@model List<foglalas.Models.SubscriptionPlan>
+@using foglalas.Models
+@using foglalas.Services
+@{
+    // A címet és a meta leírást a HomeController állítja be a PublicPages-ből.
+    string Ft(int amount) => amount.ToString("N0", new System.Globalization.CultureInfo("hu-HU")) + " Ft";
+    string Pct(decimal value) => value.ToString("0.##", new System.Globalization.CultureInfo("hu-HU")) + "%";
+}
+
+<section class="ld-section" style="padding-bottom:0;">
+    <nav class="ld-crumbs" aria-label="Morzsa">
+        <a asp-controller="Home" asp-action="Index">Szállástér partner</a>
+        <span aria-hidden="true">/</span>
+        <span>Árak</span>
+    </nav>
+    <div class="ld-section-head">
+        <span class="ld-kicker">Árak</span>
+        <h1>Mennyibe kerül a szálláskezelő rendszer?</h1>
+        <p>
+            Belépési díj nincs, hűségidő nincs. Az Alap csomaggal havidíj nélkül is teljes
+            értékűen használható a rendszer — a jutalék csak a megvalósult foglalások után jár.
+        </p>
+    </div>
+</section>
+
+<section class="ld-section">
+    <div class="ld-plans">
+        @foreach (var plan in Model)
+        {
+            <div class="ld-plan @(plan.Kind == PlanKind.Paid ? "featured" : "")">
+                @if (plan.Kind == PlanKind.Paid)
+                {
+                    <div class="ld-plan-tag">Legkedvezőbb jutalék</div>
+                }
+                <h2>@plan.Name</h2>
+                <div class="ld-plan-price">
+                    @if (plan.Kind == PlanKind.Custom)
+                    {
+                        <span class="amount">Egyedi</span>
+                    }
+                    else if (plan.MonthlyFee == 0)
+                    {
+                        <span class="amount">0 Ft</span><span class="per">/ hó</span>
+                    }
+                    else
+                    {
+                        <span class="amount">@Ft(plan.MonthlyFee)</span><span class="per">/ hó</span>
+                    }
+                </div>
+                <div class="ld-plan-commission">
+                    @if (plan.Kind == PlanKind.Custom)
+                    {
+                        <text>Megállapodás szerinti jutalék</text>
+                    }
+                    else
+                    {
+                        <text>@Pct(plan.CommissionPercent) jutalék a foglalások árbevételéből</text>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(plan.Description))
+                {
+                    <p class="ld-plan-desc">@plan.Description</p>
+                }
+                @if (plan.Kind == PlanKind.Paid)
+                {
+                    <p class="ld-plan-note">
+                        Féléves fizetésnél egy, éves fizetésnél két havidíjat elengedünk —
+                        egy évre így @Ft(PlanPricing.TotalPrice(plan, BillingCycle.Yearly)).
+                    </p>
+                }
+                <a class="ld-btn @(plan.Kind == PlanKind.Paid ? "ld-btn-gold" : "ld-btn-outline")"
+                   asp-controller="Account" asp-action="Register">
+                    @(plan.Kind == PlanKind.Custom ? "Regisztrálok és ajánlatot kérek" : "Kezdés ezzel a csomaggal")
+                </a>
+            </div>
+        }
+    </div>
+    <p class="ld-plans-note">
+        A csomagot belépés után bármikor válthatod, és a rendszer minden funkciója
+        (naptár, árazás, weboldal-szerkesztő, levelek, IFA kimutatás) mindegyik csomagban
+        elérhető — a különbség a jutalék mértéke. A funkciók részletesen a
+        <a asp-controller="Home" asp-action="Funkciok">Funkciók</a> oldalon.
+    </p>
+</section>
+
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Gyakori kérdések</span>
+        <h2>Az árazásról</h2>
+    </div>
+    <div class="ld-faq">
+        <h3>Mikor kell jutalékot fizetni?</h3>
+        <p>A ténylegesen megvalósult, jóváhagyott foglalások árbevétele után. Lemondott vagy elutasított foglalás után nem.</p>
+        <h3>Van belépési díj vagy hűségidő?</h3>
+        <p>Nincs. A regisztráció ingyenes, bankkártya nem kell hozzá, és a fizetős csomag is bármikor lemondható.</p>
+        <h3>Meddig használható az ingyenes csomag?</h3>
+        <p>Korlátlan ideig. Nem próbaidő: az Alap csomag határidő nélkül használható, havidíj nélkül.</p>
+        <h3>Mi van, ha nagyobb szálláshelyet üzemeltetek?</h3>
+        <p>Az Egyedi ajánlat csomagra a felületen tudsz ajánlatot kérni, és személyre szabott feltételekkel válaszolunk.</p>
+    </div>
+</section>
+
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-band">
+        <h2>Kezdd az ingyenes csomaggal</h2>
+        <p>Vidd fel a szállásod, nézd meg élesben, és csak akkor válts csomagot, ha megéri.</p>
+        <a class="ld-btn ld-btn-gold ld-btn-lg" asp-controller="Account" asp-action="Register">Ingyenes regisztráció</a>
+    </div>
+</section>
+
+@section Scripts {
+    <script type="application/ld+json">@Html.Raw(StructuredData.FaqPage(
+        ("Mikor kell jutalékot fizetni?", "A ténylegesen megvalósult, jóváhagyott foglalások árbevétele után. Lemondott vagy elutasított foglalás után nem."),
+        ("Van belépési díj vagy hűségidő?", "Nincs. A regisztráció ingyenes, bankkártya nem kell hozzá, és a fizetős csomag is bármikor lemondható."),
+        ("Meddig használható az ingyenes csomag?", "Korlátlan ideig. Nem próbaidő: az Alap csomag határidő nélkül használható, havidíj nélkül."),
+        ("Mi van, ha nagyobb szálláshelyet üzemeltetek?", "Az Egyedi ajánlat csomagra a felületen tudsz ajánlatot kérni, és személyre szabott feltételekkel válaszolunk.")))</script>
+}

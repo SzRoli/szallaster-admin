@@ -1,0 +1,164 @@
+@using foglalas.Models
+@model CleaningBoardVm
+@{
+    // Szándékosan önálló, minimalista oldal: a takarító telefonon nyitja meg, nincs
+    // bejelentkezése, és semmi köze az admin felület menüihez. Ezért Layout = null.
+    Layout = null;
+    ViewData["Title"] = $"Takarítás – {Model.UnitName}";
+
+    string[] honapok = { "", "január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december" };
+    string[] napok = { "H", "K", "Sze", "Cs", "P", "Szo", "V" };
+
+    var today = DateOnly.FromDateTime(DateTime.Today);
+    var current = new DateOnly(Model.Year, Model.Month, 1);
+    var prev = current.AddMonths(-1);
+    var next = current.AddMonths(1);
+
+    string DayLabel(DateOnly d) => $"{d.Year}. {honapok[d.Month]} {d.Day}.";
+    string TimingLabel(CleaningTask t) => t.Timing == CleaningTiming.AfterCheckOut ? "távozás után" : "érkezés előtt";
+}
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="utf-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="robots" content="noindex, nofollow"/>
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css"/>
+    <style>
+        body { background: #f6f7f9; }
+        .cl-wrap { max-width: 720px; margin: 0 auto; padding: 16px 12px 48px; }
+        .cl-head { background: #1a7f5a; color: #fff; border-radius: 14px; padding: 16px; margin-bottom: 16px; }
+        .cl-head h1 { font-size: 1.25rem; margin: 0 0 2px; }
+        .cl-head .sub { opacity: .85; font-size: .875rem; }
+        .cl-card { background: #fff; border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 14px; margin-bottom: 12px; }
+        .cl-task { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid #eef0f2; }
+        .cl-task:first-of-type { border-top: 0; }
+        .cl-when { min-width: 92px; font-weight: 600; }
+        .cl-when small { display: block; font-weight: 400; color: #6c757d; }
+        .cl-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+        .cl-dow { text-align: center; font-size: .7rem; color: #6c757d; padding-bottom: 4px; }
+        .cl-day { background: #fff; border-radius: 8px; min-height: 58px; padding: 4px; font-size: .75rem; border: 1px solid #eef0f2; }
+        .cl-day.out { background: #f1f2f4; color: #adb5bd; }
+        .cl-day.today { border-color: #1a7f5a; box-shadow: inset 0 0 0 1px #1a7f5a; }
+        .cl-day .num { font-weight: 600; }
+        .cl-day.we .num { color: #c1121f; }
+        .cl-slot { background: #e7f4ee; color: #14624a; border-radius: 5px; padding: 1px 3px; margin-top: 2px; font-size: .68rem; line-height: 1.2; }
+        .cl-slot.turn { background: #fde8e8; color: #9b1c1c; }
+        .cl-empty { text-align: center; color: #6c757d; padding: 24px 8px; }
+    </style>
+</head>
+<body>
+<div class="cl-wrap">
+    <div class="cl-head">
+        <h1>🧹 @Model.UnitName</h1>
+        <div class="sub">
+            @Model.PropertyName@(string.IsNullOrWhiteSpace(Model.Address) ? "" : $" · {Model.Address}")
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Model.CleanerName))
+        {
+            <div class="sub mt-1">Szia @Model.CleanerName! Itt látod a takarítási időpontjaidat.</div>
+        }
+    </div>
+
+    <div class="cl-card">
+        <h2 class="h6 mb-2">Következő takarítások</h2>
+        @if (!Model.Upcoming.Any())
+        {
+            <div class="text-secondary small">A következő két hétben nincs takarítás ezen a szálláson.</div>
+        }
+        else
+        {
+            foreach (var task in Model.Upcoming)
+            {
+                <div class="cl-task">
+                    <div class="cl-when">
+                        @task.Start.ToString("MM. dd.")
+                        <small>@napok[((int)task.Start.DayOfWeek + 6) % 7]</small>
+                    </div>
+                    <div>
+                        <div class="fw-semibold">@task.TimeRange</div>
+                        <div class="small text-secondary">
+                            @task.Guests vendég után · @TimingLabel(task)
+                            @if (task.SameDayTurnover)
+                            {
+                                <span class="badge text-bg-danger ms-1">aznap új vendég érkezik</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="cl-card">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <a class="btn btn-sm btn-outline-secondary"
+               asp-action="Board" asp-route-token="@Model.Token" asp-route-year="@prev.Year" asp-route-month="@prev.Month">‹</a>
+            <h2 class="h6 mb-0">@Model.Year. @honapok[Model.Month]</h2>
+            <a class="btn btn-sm btn-outline-secondary"
+               asp-action="Board" asp-route-token="@Model.Token" asp-route-year="@next.Year" asp-route-month="@next.Month">›</a>
+        </div>
+
+        <div class="cl-grid mb-1">
+            @foreach (var d in napok)
+            {
+                <div class="cl-dow">@d</div>
+            }
+        </div>
+        <div class="cl-grid">
+            @foreach (var cell in Model.Days)
+            {
+                var cls = "cl-day"
+                          + (cell.InMonth ? "" : " out")
+                          + (cell.IsWeekend ? " we" : "")
+                          + (cell.Date == today ? " today" : "");
+                <div class="@cls">
+                    <div class="num">@cell.Date.Day</div>
+                    @foreach (var task in cell.Tasks)
+                    {
+                        <div class="cl-slot @(task.SameDayTurnover ? "turn" : "")" title="@TimingLabel(task)">@task.TimeRange</div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="cl-card">
+        <h2 class="h6 mb-2">@Model.Year. @honapok[Model.Month] – minden időpont</h2>
+        @if (!Model.Tasks.Any())
+        {
+            <div class="cl-empty">Ebben a hónapban nincs takarítás.</div>
+        }
+        else
+        {
+            foreach (var task in Model.Tasks)
+            {
+                <div class="cl-task">
+                    <div class="cl-when">
+                        @task.Start.ToString("dd.")
+                        <small>@napok[((int)task.Start.DayOfWeek + 6) % 7]</small>
+                    </div>
+                    <div>
+                        <div class="fw-semibold">@task.TimeRange</div>
+                        <div class="small text-secondary">
+                            @task.Guests vendég után · @TimingLabel(task)
+                            (@task.StayStart.ToString("MM. dd.") – @task.StayEnd.ToString("MM. dd."))
+                            @if (task.SameDayTurnover)
+                            {
+                                <span class="badge text-bg-danger ms-1">aznap új vendég érkezik</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+
+    <p class="text-center text-secondary small mt-3 mb-0">
+        Ez a link személyre szól — kérünk, ne oszd meg mással.<br/>
+        @DayLabel(today) · Szállástér
+    </p>
+</div>
+</body>
+</html>

@@ -1,0 +1,103 @@
+@model List<foglalas.Models.SentEmail>
+@{
+    ViewData["Title"] = "Emailek";
+    var from = (DateTime)ViewData["From"]!;
+    var to = (DateTime)ViewData["To"]!;
+    var status = (foglalas.Models.EmailSendStatus?)ViewData["Status"];
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Kiküldött emailek</h1>
+        <div class="sub">Minden email, amit a rendszer kiküldött — megtekintés, letöltés, újraküldés.</div>
+    </div>
+</div>
+
+@if (ViewData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (ViewData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+<form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+    <div>
+        <label class="form-label small mb-1">Ettől</label>
+        <input type="date" name="from" class="form-control" value="@from.ToString("yyyy-MM-dd")"/>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Eddig</label>
+        <input type="date" name="to" class="form-control" value="@to.ToString("yyyy-MM-dd")"/>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Státusz</label>
+        <select name="status" class="form-select">
+            <option value="">Összes</option>
+            <option value="Sent" selected="@(status == foglalas.Models.EmailSendStatus.Sent)">Elküldve</option>
+            <option value="Failed" selected="@(status == foglalas.Models.EmailSendStatus.Failed)">Sikertelen</option>
+            <option value="Skipped" selected="@(status == foglalas.Models.EmailSendStatus.Skipped)">Kihagyva</option>
+        </select>
+    </div>
+    <button type="submit" class="btn btn-outline-secondary">Szűrés</button>
+</form>
+
+@if (!Model.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">✉️</div>
+        <div class="ttl">Nincs email ebben az időszakban</div>
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                <tr>
+                    <th>Dátum</th>
+                    <th>Címzett</th>
+                    <th>Tárgy</th>
+                    <th>Státusz</th>
+                    <th class="text-end">Művelet</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var e in Model)
+                {
+                    <tr>
+                        <td class="small">@e.CreatedAtUtc.ToLocalTime().ToString("yyyy.MM.dd. HH:mm")</td>
+                        <td>@e.To</td>
+                        <td class="text-truncate" style="max-width:320px;">
+                            @e.Subject
+                            @if (e.ResentFromId is not null)
+                            {
+                                <span class="badge text-bg-secondary ms-1">újraküldve</span>
+                            }
+                        </td>
+                        <td>
+                            @switch (e.Status)
+                            {
+                                case foglalas.Models.EmailSendStatus.Sent:
+                                    <span class="badge text-bg-success">Elküldve</span>
+                                    break;
+                                case foglalas.Models.EmailSendStatus.Failed:
+                                    <span class="badge text-bg-danger" title="@e.ErrorMessage">Sikertelen</span>
+                                    break;
+                                default:
+                                    <span class="badge text-bg-secondary">Kihagyva</span>
+                                    break;
+                            }
+                        </td>
+                        <td class="text-end">
+                            <a asp-action="EmailDetail" asp-route-id="@e.Id" class="btn btn-sm btn-outline-primary">Megnyitás</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

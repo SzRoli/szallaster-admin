@@ -1,0 +1,84 @@
+@model foglalas.Controllers.IfaReportVm
+@{
+    ViewData["Title"] = "IFA kimutatás";
+    var honapok = new[] { "Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December" };
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Idegenforgalmi adó (IFA) kimutatás</h1>
+        <div class="sub">A jóváhagyott foglalásokon kiszámolt IFA havi bontásban — az érkezés hónapja szerint.</div>
+    </div>
+    <div class="actions">
+        <form method="get" class="d-flex gap-2 align-items-center">
+            <select name="year" class="form-select" onchange="this.form.submit()">
+                @foreach (var y in Model.AvailableYears)
+                {
+                    <option value="@y" selected="@(y == Model.Year)">@y</option>
+                }
+            </select>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-secondary small">Éves IFA (@Model.Year, jóváhagyott)</div>
+            <div class="fs-3 fw-bold">@Model.YearTotal.ToString("N0") Ft</div>
+        </div></div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-secondary small">Adóköteles vendégéjszakák</div>
+            <div class="fs-3 fw-bold">@Model.YearGuestNights.ToString("N0")</div>
+        </div></div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <div class="text-secondary small">Jóváhagyásra váró foglalások IFA-ja</div>
+            <div class="fs-3 fw-bold">@Model.PendingAmount.ToString("N0") Ft</div>
+        </div></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Havi bontás — @Model.Year</div>
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <thead>
+            <tr>
+                <th>Hónap</th>
+                <th class="text-end">Foglalások</th>
+                <th class="text-end">Vendégéjszakák (felnőtt)</th>
+                <th class="text-end">Befizetendő IFA</th>
+            </tr>
+            </thead>
+            <tbody>
+            @for (var i = 0; i < 12; i++)
+            {
+                var row = Model.Months[i];
+                <tr class="@(row is null ? "text-secondary" : "")">
+                    <td>@honapok[i]</td>
+                    <td class="text-end">@(row?.Bookings ?? 0)</td>
+                    <td class="text-end">@(row?.GuestNights ?? 0)</td>
+                    <td class="text-end fw-semibold">@((row?.Amount ?? 0).ToString("N0")) Ft</td>
+                </tr>
+            }
+            </tbody>
+            <tfoot>
+            <tr class="table-light fw-bold">
+                <td>Összesen</td>
+                <td class="text-end">@Model.Months.Sum(m => m?.Bookings ?? 0)</td>
+                <td class="text-end">@Model.YearGuestNights</td>
+                <td class="text-end">@Model.YearTotal.ToString("N0") Ft</td>
+            </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<div class="text-secondary small mt-3">
+    ℹ️ Az IFA-t a rendszer a foglaláskor érvényes beállítás szerint számolja (Ft/fő/éj vagy a szállásdíj százaléka),
+    a mentességi korhatár alatti gyermekek nélkül. Az összeg a foglalás részleteiben külön soron szerepel.
+</div>

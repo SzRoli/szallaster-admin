@@ -1,0 +1,158 @@
+@model foglalas.Controllers.AdminCommissionsVm
+@{
+    ViewData["Title"] = "Jutalékok";
+    var honapok = new[] { "Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December" };
+    var years = Enumerable.Range(DateTime.Today.Year - 3, 4).Reverse();
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Előfizetések és jutalékok</h1>
+        <div class="sub">Havi bevétel és a csomagnak megfelelő jutalék partnerenként — az Alap csomagnál ez a teljes elszámolás, a Prémiumnál a havidíjon felüli rész.</div>
+    </div>
+    <div class="actions">
+        <form method="get" class="d-flex gap-2 align-items-center">
+            <select name="month" class="form-select" onchange="this.form.submit()">
+                @for (var i = 1; i <= 12; i++)
+                {
+                    <option value="@i" selected="@(i == Model.Month)">@honapok[i - 1]</option>
+                }
+            </select>
+            <select name="year" class="form-select" onchange="this.form.submit()">
+                @foreach (var y in years)
+                {
+                    <option value="@y" selected="@(y == Model.Year)">@y</option>
+                }
+            </select>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="adm-stat">
+            <div class="icon">💰</div>
+            <div><div class="num">@Model.TotalRevenue.ToString("N0") Ft</div><div class="lbl">Bevétel (@honapok[Model.Month - 1])</div></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="adm-stat">
+            <div class="icon">📊</div>
+            <div><div class="num">@Model.TotalCommission.ToString("N0") Ft</div><div class="lbl">Jutalék összesen</div></div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="adm-stat">
+            <div class="icon">👥</div>
+            <div><div class="num">@Model.ActiveSubscribers</div><div class="lbl">Aktív előfizető</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header bg-white fw-semibold">Partnerenkénti jutalék — @honapok[Model.Month - 1] @Model.Year</div>
+    @if (!Model.Rows.Any())
+    {
+        <div class="adm-empty">
+            <div class="ico">📭</div>
+            <div class="ttl">Nincs még aktív előfizető</div>
+            <p>Amint egy partner csomagot választ, itt fog megjelenni a havi bevétele és a jutaléka.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
+                <thead>
+                <tr>
+                    <th>Partner</th>
+                    <th>Csomag</th>
+                    <th>Forrás</th>
+                    <th class="text-end">Foglalások</th>
+                    <th class="text-end">Havi bevétel</th>
+                    <th class="text-end">Jutalék %</th>
+                    <th class="text-end">Jutalék összeg</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var r in Model.Rows)
+                {
+                    <tr>
+                        <td>
+                            @r.PartnerName
+                            @if (r.StripeStatus == "past_due")
+                            {
+                                <span class="badge text-bg-warning ms-1" title="A legutóbbi terhelés sikertelen volt, a Stripe még újrapróbálkozik">⚠️ Fizetési gond</span>
+                            }
+                        </td>
+                        <td>@r.PlanName</td>
+                        <td>@(r.Provider == foglalas.Models.PaymentProvider.Stripe ? "Stripe" : "Kézi")</td>
+                        <td class="text-end">@r.Bookings</td>
+                        <td class="text-end">@r.Revenue.ToString("N0") Ft</td>
+                        <td class="text-end">
+                            @* A hónap foglalásai eltérő csomagok alatt keletkezhettek (a partner
+                               közben váltott), ezért itt a tényleges bontás látszik, nem a mai csomag. *@
+                            @if (!r.Slices.Any())
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                            else
+                            {
+                                foreach (var slice in r.Slices)
+                                {
+                                    <div>
+                                        @slice.CommissionPercent.ToString("0.#")%
+                                        @if (r.IsMixed)
+                                        {
+                                            <span class="text-muted small">(@slice.PlanName, @slice.Bookings db)</span>
+                                        }
+                                    </div>
+                                }
+                            }
+                        </td>
+                        <td class="text-end fw-semibold">@r.CommissionAmount.ToString("N0") Ft</td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-secondary"
+                               asp-action="PartnerCommissions" asp-route-partnerId="@r.PartnerId"
+                               asp-route-year="@Model.Year" asp-route-month="@Model.Month">Tételek</a>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot>
+                <tr class="table-light fw-bold">
+                    <td colspan="4">Összesen</td>
+                    <td class="text-end">@Model.TotalRevenue.ToString("N0") Ft</td>
+                    <td></td>
+                    <td class="text-end">@Model.TotalCommission.ToString("N0") Ft</td>
+                    <td></td>
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Legutóbbi egyedi ajánlat kérések</div>
+    @if (!Model.QuoteRequests.Any())
+    {
+        <div class="adm-empty">
+            <div class="ico">✉️</div>
+            <div class="ttl">Még nincs egyedi ajánlat kérés</div>
+        </div>
+    }
+    else
+    {
+        <ul class="adm-booking-list">
+            @foreach (var q in Model.QuoteRequests)
+            {
+                <li>
+                    <div class="who">@(q.Partner is null ? $"#{q.PartnerId}" : (q.Partner.DisplayName ?? q.Partner.Email))</div>
+                    <div class="when">@q.CreatedAtUtc.ToLocalTime().ToString("yyyy.MM.dd. HH:mm") — @q.Message</div>
+                </li>
+            }
+        </ul>
+    }
+</div>

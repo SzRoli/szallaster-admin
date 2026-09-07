@@ -1,0 +1,128 @@
+@model PriceRule
+@{
+    ViewData["Title"] = Model.Id == 0 ? "Új árszabály" : $"Árszabály – {Model.Name}";
+    ViewData["RulesTab"] = "prices";
+    string[] honapok = { "", "Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December" };
+}
+
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+<partial name="_RulesTabs" />
+
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+<form asp-action="SavePrice" method="post">
+    <input type="hidden" name="id" value="@Model.Id" />
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <label class="form-label fw-semibold">Szabály neve</label>
+            <input name="name" value="@Model.Name" class="form-control" placeholder="pl. Főszezoni árazás" required />
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header fw-semibold">Ár-tételek <span class="text-muted fw-normal small">— hónap-tartományonként add meg az árakat (Ft/éj)</span></div>
+        <div class="card-body">
+            <div id="itemRows">
+                @{ var idx = 0; }
+                @foreach (var it in Model.Items)
+                {
+                    <div class="border rounded p-3 mb-3 item-row">
+                        <input type="hidden" name="items.Index" value="@idx" />
+                        <div class="row g-2">
+                            <div class="col-md-3">
+                                <label class="form-label small">Hónaptól</label>
+                                <select name="items[@idx].MonthFrom" class="form-select">
+                                    @for (var m = 1; m <= 12; m++)
+                                    {
+                                        <option value="@m" selected="@(m == it.MonthFrom ? "selected" : null)">@honapok[m]</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">Hónapig</label>
+                                <select name="items[@idx].MonthTo" class="form-select">
+                                    @for (var m = 1; m <= 12; m++)
+                                    {
+                                        <option value="@m" selected="@(m == it.MonthTo ? "selected" : null)">@honapok[m]</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">Fix ár minden napra</label>
+                                <input type="text" inputmode="numeric" name="items[@idx].FixedPrice" value="@it.FixedPrice" class="form-control money-input" placeholder="pl. 25 000" />
+                            </div>
+                            <div class="col-md-3 d-flex align-items-end justify-content-end">
+                                <button type="button" class="btn btn-outline-danger remove-row">Tétel törlése</button>
+                            </div>
+                            <div class="col-12"><div class="form-text">VAGY fix ár, VAGY az alábbi bontás:</div></div>
+                            <div class="col-md-3">
+                                <label class="form-label small">Hétköznap ár</label>
+                                <input type="text" inputmode="numeric" name="items[@idx].WeekdayPrice" value="@it.WeekdayPrice" class="form-control money-input" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">Hétvége ár (p–szo éj)</label>
+                                <input type="text" inputmode="numeric" name="items[@idx].WeekendPrice" value="@it.WeekendPrice" class="form-control money-input" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">Ünnepnap ár</label>
+                                <input type="text" inputmode="numeric" name="items[@idx].HolidayPrice" value="@it.HolidayPrice" class="form-control money-input" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">Ünnepnap ± nap</label>
+                                <input type="number" name="items[@idx].HolidayExtendDays" value="@it.HolidayExtendDays" min="0" max="14" class="form-control" />
+                            </div>
+                        </div>
+                    </div>
+                    idx++;
+                }
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="addItem">+ Új tétel</button>
+            <div class="form-text mt-2">
+                Az ünnepnapokat automatikusan számoljuk (magyar ünnepnaptár, húsvéttal/pünkösddel együtt).
+                A „± nap” azt jelenti, hogy az ünnepnapi ár az ünnep körüli napokra is érvényes.
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex gap-2 mb-4">
+        <button type="submit" class="btn btn-primary">Mentés</button>
+        <a asp-action="Prices" class="btn btn-outline-secondary">Mégse</a>
+    </div>
+</form>
+
+@section Scripts {
+    <script>
+        (function () {
+            let nextIndex = 1000;
+            const monthOptions = `@Html.Raw(string.Join("", Enumerable.Range(1, 12).Select(m => $"<option value=\"{m}\">{honapok[m]}</option>")))`;
+
+            document.getElementById('addItem').addEventListener('click', () => {
+                const i = nextIndex++;
+                const div = document.createElement('div');
+                div.className = 'border rounded p-3 mb-3 item-row';
+                div.innerHTML = `
+                    <input type="hidden" name="items.Index" value="${i}" />
+                    <div class="row g-2">
+                        <div class="col-md-3"><label class="form-label small">Hónaptól</label><select name="items[${i}].MonthFrom" class="form-select">${monthOptions}</select></div>
+                        <div class="col-md-3"><label class="form-label small">Hónapig</label><select name="items[${i}].MonthTo" class="form-select">${monthOptions}</select></div>
+                        <div class="col-md-3"><label class="form-label small">Fix ár minden napra</label><input type="text" inputmode="numeric" name="items[${i}].FixedPrice" class="form-control money-input" placeholder="pl. 25 000" /></div>
+                        <div class="col-md-3 d-flex align-items-end justify-content-end"><button type="button" class="btn btn-outline-danger remove-row">Tétel törlése</button></div>
+                        <div class="col-12"><div class="form-text">VAGY fix ár, VAGY az alábbi bontás:</div></div>
+                        <div class="col-md-3"><label class="form-label small">Hétköznap ár</label><input type="text" inputmode="numeric" name="items[${i}].WeekdayPrice" class="form-control money-input" /></div>
+                        <div class="col-md-3"><label class="form-label small">Hétvége ár (p–szo éj)</label><input type="text" inputmode="numeric" name="items[${i}].WeekendPrice" class="form-control money-input" /></div>
+                        <div class="col-md-3"><label class="form-label small">Ünnepnap ár</label><input type="text" inputmode="numeric" name="items[${i}].HolidayPrice" class="form-control money-input" /></div>
+                        <div class="col-md-3"><label class="form-label small">Ünnepnap ± nap</label><input type="number" name="items[${i}].HolidayExtendDays" value="0" min="0" max="14" class="form-control" /></div>
+                    </div>`;
+                document.getElementById('itemRows').appendChild(div);
+            });
+
+            document.addEventListener('click', e => {
+                if (e.target.classList.contains('remove-row')) e.target.closest('.item-row').remove();
+            });
+        })();
+    </script>
+}

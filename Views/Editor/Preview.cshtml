@@ -1,0 +1,60 @@
+@model Page
+@{
+    Layout = null;
+    var siteJson = SiteContent.FromJson((string)ViewBag.SiteJson).ToJson();
+    var pageJson = PageContent.FromJson(Model.JsonModel).ToJson();
+}
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Előnézet – @Model.Title</title>
+    <style>
+        html, body { margin: 0; height: 100%; }
+        iframe { border: 0; width: 100%; height: 100vh; display: block; }
+        .banner { position: fixed; top: 8px; left: 8px; z-index: 9; background: rgba(0,0,0,.6); color: #fff;
+                  font: 12px system-ui, sans-serif; padding: 4px 10px; border-radius: 20px; }
+    </style>
+</head>
+<body>
+    <div class="banner" id="banner">Szinkronizált előnézet — a szerkesztő változásai itt is megjelennek</div>
+    <script type="application/json" id="model-data">{"site":@Html.Raw(siteJson),"page":@Html.Raw(pageJson)}</script>
+    <iframe id="frame" title="Előnézet"></iframe>
+    <script>
+        (function () {
+            var pageId = @Model.Id;
+            var frame = document.getElementById('frame');
+            var banner = document.getElementById('banner');
+            var initial = JSON.parse(document.getElementById('model-data').textContent);
+
+            async function render(model) {
+                try {
+                    var res = await fetch('/Editor/Render/' + pageId, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(model)
+                    });
+                    if (res.ok) frame.srcdoc = await res.text();
+                } catch (e) { /* hálózati hiba: hagyjuk az előző állapotot */ }
+            }
+
+            render(initial);
+
+            // A szerkesztő ablak innen kapja a friss modellt (két monitor / két fül).
+            if ('BroadcastChannel' in window) {
+                var ch = new BroadcastChannel('foglalas-editor-' + pageId);
+                var t = null;
+                ch.onmessage = function (ev) {
+                    if (!ev.data || ev.data.type !== 'model') return;
+                    banner.textContent = 'Frissítve: ' + new Date().toLocaleTimeString();
+                    clearTimeout(t);
+                    t = setTimeout(function () { render(ev.data.model); }, 120);
+                };
+            } else {
+                banner.textContent = 'A böngésző nem támogatja a BroadcastChannel-t (nincs élő szinkron).';
+            }
+        })();
+    </script>
+</body>
+</html>

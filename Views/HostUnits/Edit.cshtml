@@ -1,0 +1,85 @@
+@model HostUnit
+@{
+    var isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "Új vendéglátó egység" : $"Vendéglátó egység — {Model.OfficialName}";
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">@(isNew ? "Új vendéglátó egység" : "Vendéglátó egység szerkesztése")</h1>
+        <div class="sub">Hivatalos adatok, NTAK regisztráció és kapcsolattartó — a szálláshely-varázsló innen tölti elő az adatokat.</div>
+    </div>
+    <div class="actions">
+        <a asp-action="Index" class="btn btn-outline-secondary">‹ Vissza a listához</a>
+    </div>
+</div>
+
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="card">
+    @Html.AntiForgeryToken()
+    <div class="card-body">
+        <div asp-validation-summary="ModelOnly" class="text-danger small mb-2"></div>
+
+        <div class="row g-3">
+            <div class="col-md-8">
+                <label class="form-label">Hivatalos név <span class="text-danger">*</span></label>
+                <input asp-for="OfficialName" class="form-control" placeholder="pl. Kiss Vendéglátó Kft."/>
+                <span asp-validation-for="OfficialName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Adószám</label>
+                <input asp-for="TaxNumber" class="form-control" placeholder="12345678-1-42"/>
+            </div>
+            <div class="col-md-8">
+                <label class="form-label">Üzemeltető neve</label>
+                <input asp-for="OperatorName" class="form-control"/>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Bankszámlaszám</label>
+                <input asp-for="BankAccount" class="form-control" placeholder="11700000-12345678"/>
+            </div>
+        </div>
+
+        <h5 class="mt-4 mb-2">🇭🇺 NTAK adatok</h5>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">NTAK regisztrációs szám</label>
+                <input asp-for="NtakRegNumber" class="form-control" placeholder="MA12345678"/>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Szálláshely típusa (NTAK)</label>
+                <select asp-for="NtakAccommodationType" class="form-select">
+                    <option value="">—</option>
+                    <option>Magánszálláshely</option>
+                    <option>Egyéb szálláshely</option>
+                    <option>Panzió</option>
+                    <option>Hotel</option>
+                    <option>Közösségi szálláshely</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Kategória / minősítés</label>
+                <input asp-for="NtakCategory" class="form-control"/>
+            </div>
+        </div>
+
+        <h5 class="mt-4 mb-2">👤 Kapcsolattartó</h5>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label">Név</label>
+                <input asp-for="ContactName" class="form-control"/>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Email</label>
+                <input asp-for="Email" class="form-control" placeholder="info@szallas.hu"/>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">Telefon</label>
+                <input asp-for="Phone" class="form-control" placeholder="+36 30 123 4567"/>
+            </div>
+        </div>
+    </div>
+    <div class="card-footer bg-white d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Mentés</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Mégse</a>
+    </div>
+</form>

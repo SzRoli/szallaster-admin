@@ -1,0 +1,592 @@
+@using foglalas.Services
+@inject Microsoft.Extensions.Options.IOptions<AppOptions> AppOpts
+@model DashboardVm
+@{
+    ViewData["Title"] = "Vezérlőpult";
+    var firstSteps = Model.ApartmentCount == 0 || Model.PageCount == 0;
+    // A vendégeknek szánt link mindig a publikus (szallaster.hu) domainre mutasson, ne az admin felület hostjára.
+    var siteBase = AppOpts.Value.BaseUrl.TrimEnd('/');
+    var guestLink = string.IsNullOrWhiteSpace(Model.WorkspaceSlug)
+        ? $"{siteBase}/s/{Model.WorkspaceId}/szallasok"
+        : $"{siteBase}/{Model.WorkspaceSlug}";
+}
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@* ---- Gyors műveletek és vendéglink ---- *@
+<div class="adm-hero mb-4">
+    <div class="adm-hero-text">
+        <div class="adm-hero-actions">
+            <a class="btn btn-light fw-semibold" asp-controller="Properties" asp-action="Wizard">+ Új szállás felvétele</a>
+            <a class="btn btn-outline-light" asp-controller="Calendar" asp-action="Index">📅 Naptár megnyitása</a>
+            <a class="btn btn-outline-light" asp-controller="Dashboard" asp-action="Pages">🎨 Weboldalam szerkesztése</a>
+        </div>
+        <div class="adm-hero-share">
+            <span class="lbl">📤 Vendéglinked (küldd tovább — belépés nélkül foglalhatnak):</span>
+            <input type="text" readonly id="heroShare" value="@guestLink" onclick="this.select()" />
+            <button type="button" class="btn btn-sm btn-light" data-copy="#heroShare">Másolás</button>
+            <a class="btn btn-sm btn-outline-light" href="@guestLink" target="_blank">Megnyitás</a>
+        </div>
+        <form asp-controller="Dashboard" asp-action="SaveSlug" method="post" class="adm-hero-share">
+            @Html.AntiForgeryToken()
+            <span class="lbl">🔗 Egyedi azonosító a linkedben (@siteBase/<b>ez</b>) — bármikor átírhatod:</span>
+            <input type="text" name="slug" value="@Model.WorkspaceSlug" placeholder="pl. x-jakab" maxlength="60" />
+            <button type="submit" class="btn btn-sm btn-light">Mentés</button>
+        </form>
+        @if (TempData["SlugError"] is string slugErr)
+        {
+            <div class="small mt-1" style="color:#ffd3d3;">@slugErr</div>
+        }
+    </div>
+</div>
+
+@if (Model.PendingBookingCount > 0)
+{
+    <a asp-controller="Calendar" asp-action="Index" class="adm-attention mb-4">
+        <span class="pulse">⏳</span>
+        <span><strong>@Model.PendingBookingCount foglalás vár jóváhagyásra!</strong> Kattints, és döntsd el a naptárban.</span>
+        <span class="ms-auto">→</span>
+    </a>
+}
+
+@* ---- Első lépések (amíg üres a fiók) ---- *@
+@if (firstSteps)
+{
+    <div class="card mb-4">
+        <div class="card-header">🚀 Első lépések — így indulsz el pár perc alatt</div>
+        <div class="card-body">
+            <div class="adm-steps">
+                <a class="adm-step @(Model.ApartmentCount > 0 ? "done" : "")" asp-controller="Properties" asp-action="Index">
+                    <span class="n">@(Model.ApartmentCount > 0 ? "✓" : "1")</span>
+                    <span class="t">Vedd fel a szállásod</span>
+                    <span class="d">Apartman, faház vagy szoba — képekkel, ágyakkal, szolgáltatásokkal.</span>
+                </a>
+                <a class="adm-step" asp-controller="Rules" asp-action="Prices">
+                    <span class="n">2</span>
+                    <span class="t">Állítsd be az áraidat</span>
+                    <span class="d">Szezonális, hétvégi és ünnepnapi árak — a rendszer magától számol.</span>
+                </a>
+                <a class="adm-step @(Model.PageCount > 0 ? "done" : "")" asp-controller="Dashboard" asp-action="Pages">
+                    <span class="n">@(Model.PageCount > 0 ? "✓" : "3")</span>
+                    <span class="t">Építsd meg a weboldalad</span>
+                    <span class="d">Kész sablonokból, kód nélkül — saját színekkel és képekkel.</span>
+                </a>
+                <a class="adm-step @(Model.PublishedPageCount > 0 ? "done" : "")" asp-controller="Dashboard" asp-action="Pages">
+                    <span class="n">@(Model.PublishedPageCount > 0 ? "✓" : "4")</span>
+                    <span class="t">Publikáld, és jöhetnek a vendégek</span>
+                    <span class="d">A vendégeid a saját linkeden nézelődnek és foglalnak.</span>
+                </a>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    @* ---- Jóváhagyásra váró foglalások ---- *@
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center">
+                ⏳ Jóváhagyásra váró foglalások
+                <a class="ms-auto small" asp-controller="Calendar" asp-action="Index">naptár →</a>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.PendingBookings.Any())
+                {
+                    <div class="p-4 text-muted small">Nincs függő foglalás — minden el van döntve. 🎉</div>
+                }
+                else
+                {
+                    <ul class="adm-booking-list">
+                        @foreach (var b in Model.PendingBookings)
+                        {
+                            <li>
+                                <div class="who">@b.LastName @b.FirstName <span class="apt">· @b.Apartment?.Name</span></div>
+                                <div class="when">@b.StartDate.ToString("yyyy.MM.dd.") – @b.EndDate.ToString("MM.dd.") · @(b.Adults + b.Children) fő</div>
+                                <div class="price">@b.TotalPrice.ToString("N0") Ft</div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* ---- Közelgő foglalások ---- *@
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center">
+                ✅ Közelgő foglalások
+                <a class="ms-auto small" asp-controller="Calendar" asp-action="Index">naptár →</a>
+            </div>
+            <div class="card-body p-0">
+                @if (!Model.UpcomingBookings.Any())
+                {
+                    <div class="p-4 text-muted small">Még nincs közelgő jóváhagyott foglalás.</div>
+                }
+                else
+                {
+                    <ul class="adm-booking-list">
+                        @foreach (var b in Model.UpcomingBookings)
+                        {
+                            <li>
+                                <div class="who">@b.LastName @b.FirstName <span class="apt">· @b.Apartment?.Name</span></div>
+                                <div class="when">@b.StartDate.ToString("yyyy.MM.dd.") – @b.EndDate.ToString("MM.dd.") · @(b.Adults + b.Children) fő</div>
+                                <div class="price">@b.TotalPrice.ToString("N0") Ft</div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ================= Statisztika ================= *@
+@{
+    var st = Model.Stats;
+    var hu = System.Globalization.CultureInfo.GetCultureInfo("hu-HU");
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+    // --- Bevétel-diagram geometriája (szerver oldalon számolva; a hover/kattintás JS-ben) ---
+    // A viewBox arányosan skálázódik (nincs preserveAspectRatio="none"), így a pontok
+    // körök maradnak; a feliratokat HTML-ben, százalékos pozícióval tesszük a diagram alá.
+    const int chartW = 640, chartH = 220, plotTop = 16, plotBottom = 200;
+    var n = st.TrendRevenue.Count;
+    var vals = st.TrendRevenue.Select(v => (double)v).ToList();
+    var chartMax = vals.Count == 0 ? 0 : vals.Max();
+    var chartScale = chartMax <= 0 ? 1 : chartMax * 1.15;
+    var bookingMax = st.TrendBookings.Count == 0 ? 0 : st.TrendBookings.Max();
+    var padX = n > 1 ? 24.0 : 0.0;
+    var stepX = n > 1 ? (chartW - 2 * padX) / (n - 1) : 0;
+    var barW = n > 1 ? Math.Max(3, Math.Min(stepX * 0.5, 22)) : 70;
+
+    double PointX(int i) => n > 1 ? padX + i * stepX : chartW / 2.0;
+    double PointY(double v) => plotBottom - v / chartScale * (plotBottom - plotTop);
+
+    var pts = Enumerable.Range(0, n).Select(i =>
+    {
+        var revenue = st.TrendRevenue[i];
+        var prev = i > 0 ? st.TrendRevenue[i - 1] : (decimal?)null;
+        string? change = null;
+        if (prev is > 0)
+        {
+            var pct = (double)((revenue - prev.Value) / prev.Value) * 100;
+            change = (pct >= 0 ? "▲ +" : "▼ ") + pct.ToString("0.#", hu) + "% az előző pontal szemben";
+        }
+        var key = i < st.TrendKeys.Count ? st.TrendKeys[i] : DateOnly.FromDateTime(DateTime.Today);
+        return new
+        {
+            X = PointX(i),
+            Y = PointY((double)revenue),
+            Label = i < st.TrendLabels.Count ? st.TrendLabels[i] : "",
+            Revenue = revenue,
+            Bookings = st.TrendBookings[i],
+            Change = change,
+            Url = Url.Action("Index", "Calendar", new { year = key.Year, month = key.Month })
+        };
+    }).ToList();
+
+    var linePath = string.Join(" ", pts.Select((p, i) => (i == 0 ? "M" : "L") + p.X.ToString("0.##", inv) + "," + p.Y.ToString("0.##", inv)));
+    var areaPath = pts.Count == 0
+        ? ""
+        : $"{linePath} L{pts[^1].X.ToString("0.##", inv)},{plotBottom} L{pts[0].X.ToString("0.##", inv)},{plotBottom} Z";
+    // Legfeljebb ~10 felirat fér ki olvashatóan az x tengelyen.
+    var labelStep = Math.Max(1, (int)Math.Ceiling(pts.Count / 10.0));
+
+    var trendJson = System.Text.Json.JsonSerializer.Serialize(pts.Select(p => new
+    {
+        l = p.Label,
+        r = Labels.FormatMoney(p.Revenue, st.PrimaryCurrency),
+        b = p.Bookings,
+        c = p.Change,
+        x = Math.Round(p.X, 2),
+        y = Math.Round(p.Y, 2),
+        u = p.Url
+    }));
+
+    var occCirc = 2 * Math.PI * 26;
+    var occDash = (st.OccupancyPct / 100 * occCirc).ToString("0.##", inv) + " " + occCirc.ToString("0.##", inv);
+
+    (string Cls, string Text) DeltaOf(double? value, string unit)
+    {
+        if (value is null) return ("flat", "nincs összevetés");
+        var v = value.Value;
+        if (v > 0.05) return ("up", "↑ " + v.ToString("0.#", hu) + unit);
+        if (v < -0.05) return ("down", "↓ " + Math.Abs(v).ToString("0.#", hu) + unit);
+        return ("flat", "→ változatlan");
+    }
+
+    string PillClass(BookingStatus s) => s switch
+    {
+        BookingStatus.Confirmed => "ok",
+        BookingStatus.Pending => "wait",
+        _ => "bad"
+    };
+
+    var ranges = new[]
+    {
+        ("month", "Hó"),
+        ("quarter", "Negyedév"),
+        ("year", "Év"),
+        ("all", "Összesen")
+    };
+
+    var revenueDelta = DeltaOf(st.RevenueDeltaPct, "%");
+    var bookingDelta = DeltaOf(st.BookingDeltaPct, "%");
+    var occupancyDelta = DeltaOf(st.OccupancyDeltaPoints, " pont");
+    var reviewDelta = DeltaOf(st.ReviewDeltaPct, "%");
+
+    var weekdayNames = new[] { "H", "K", "Sze", "Cs", "P", "Szo", "V" };
+    var heatFirst = st.HeatmapMonths.FirstOrDefault();
+    var heatLast = st.HeatmapMonths.LastOrDefault();
+    var topTotal = st.TopStays.Sum(x => x.Revenue);
+}
+
+<div class="dsh">
+    <div class="dsh-head">
+        <div>
+            <h2>Statisztika</h2>
+            <div class="sub">A foglalásaid és bevételeid áttekintése — válassz időszakot az adatok szűréséhez.</div>
+        </div>
+        <div class="side">
+            <div class="dsh-ranges">
+                @foreach (var (key, label) in ranges)
+                {
+                    <a class="@(st.Range == key ? "active" : "")" asp-controller="Dashboard" asp-action="Index" asp-route-range="@key">@label</a>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="dsh-kpis">
+        <div class="dsh-kpi">
+            <div>
+                <div class="head"><span class="ico">💰</span><span class="lbl">Bevétel</span></div>
+                @if (st.RevenueByCurrency.Any())
+                {
+                    <div class="val @(st.RevenueByCurrency.Count > 1 ? "multi" : "")">
+                        @foreach (var r in st.RevenueByCurrency)
+                        {
+                            <div>@Labels.FormatMoney(r.Amount, r.Currency)</div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="val">0 Ft</div>
+                }
+                <div class="delta @revenueDelta.Cls" title="Az előző, azonos hosszú időszakhoz képest">@revenueDelta.Text</div>
+            </div>
+        </div>
+
+        <div class="dsh-kpi">
+            <div>
+                <div class="head"><span class="ico">📅</span><span class="lbl">Foglalások száma</span></div>
+                <div class="val">@st.BookingCount.ToString("N0", hu)</div>
+                <div class="delta @bookingDelta.Cls" title="Az előző, azonos hosszú időszakhoz képest">@bookingDelta.Text</div>
+            </div>
+        </div>
+
+        <div class="dsh-kpi">
+            <div>
+                <div class="head"><span class="ico">📊</span><span class="lbl">Kihasználtság</span></div>
+                <div class="val">@st.OccupancyPct.ToString("0.#", hu)%</div>
+                <div class="delta @occupancyDelta.Cls" title="@st.UnitCount kiadható egység alapján, az előző időszakhoz képest">@occupancyDelta.Text</div>
+            </div>
+            <svg width="52" height="52" viewBox="0 0 64 64" aria-hidden="true">
+                <circle cx="32" cy="32" r="26" fill="none" stroke="#f1ece0" stroke-width="8"></circle>
+                <circle cx="32" cy="32" r="26" fill="none" stroke="#c99a4a" stroke-width="8" stroke-linecap="round"
+                        stroke-dasharray="@occDash" transform="rotate(-90 32 32)"></circle>
+            </svg>
+        </div>
+
+        <div class="dsh-kpi">
+            <div>
+                <div class="head"><span class="ico">⭐</span><span class="lbl">Átlagos értékelés</span></div>
+                @if (st.AvgRating is null)
+                {
+                    <div class="val multi">Még nincs</div>
+                    <div class="delta flat">a vendégek még nem értékeltek</div>
+                }
+                else
+                {
+                    var stars = (int)Math.Round(st.AvgRating.Value / 2);
+                    <div class="val">@st.AvgRating.Value.ToString("0.#", hu) <span style="font-size:.75rem;color:#9aa39b;">/ 10</span></div>
+                    <div class="delta flat">@(new string('★', stars))@(new string('☆', 5 - stars)) · @Labels.RatingLabel(st.AvgRating.Value)</div>
+                }
+            </div>
+        </div>
+
+        <div class="dsh-kpi">
+            <div>
+                <div class="head"><span class="ico">💬</span><span class="lbl">Vélemények száma</span></div>
+                <div class="val">@st.ReviewCount.ToString("N0", hu)</div>
+                <div class="delta @reviewDelta.Cls" title="Összesen @st.TotalReviewCount vélemény érkezett eddig">@reviewDelta.Text</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dsh-cards">
+        <div class="dsh-card">
+            <div class="title row">
+                <span>Bevétel alakulása@(st.RevenueByCurrency.Count > 1 ? " (" + Labels.Of(st.PrimaryCurrency) + ")" : "")</span>
+                <span class="when">@st.RangeLabel · @st.From.ToString("yyyy.MM.dd.") – @st.To.ToString("yyyy.MM.dd.")</span>
+            </div>
+            @if (pts.Count == 0)
+            {
+                <div class="empty">Ebben az időszakban még nincs jóváhagyott foglalás.</div>
+            }
+            else
+            {
+                <div class="dsh-chart-legend">
+                    <span class="k line"></span> Bevétel
+                    <span class="k bar"></span> Foglalások száma
+                    <span class="hint">Vidd rá az egeret a részletekért — kattintásra a naptár nyílik meg.</span>
+                </div>
+                <div class="dsh-chart-wrap" data-dsh-chart data-points="@trendJson">
+                    <svg class="dsh-chart" viewBox="0 0 @chartW @chartH" role="img" aria-label="Bevétel alakulása, @st.RangeLabel">
+                        <defs>
+                            <linearGradient id="dshArea" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#c99a4a" stop-opacity="0.32"></stop>
+                                <stop offset="100%" stop-color="#c99a4a" stop-opacity="0"></stop>
+                            </linearGradient>
+                        </defs>
+                        @foreach (var f in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
+                        {
+                            var gy = Math.Round(plotTop + (plotBottom - plotTop) * f).ToString(inv);
+                            <line class="grid" x1="0" x2="@chartW" y1="@gy" y2="@gy"></line>
+                        }
+
+                        @* Foglalásszám-oszlopok a görbe mögött — így egy nézetben van a két mutató. *@
+                        @if (bookingMax > 0)
+                        {
+                            for (var i = 0; i < pts.Count; i++)
+                            {
+                                var h = st.TrendBookings[i] / (double)bookingMax * (plotBottom - plotTop) * 0.6;
+                                if (h > 0)
+                                {
+                                    <rect class="bar" data-i="@i" rx="3"
+                                          x="@((pts[i].X - barW / 2).ToString("0.##", inv))"
+                                          y="@((plotBottom - h).ToString("0.##", inv))"
+                                          width="@barW.ToString("0.##", inv)"
+                                          height="@h.ToString("0.##", inv)"></rect>
+                                }
+                            }
+                        }
+
+                        <path d="@areaPath" fill="url(#dshArea)"></path>
+                        <path class="line" d="@linePath"></path>
+
+                        @foreach (var p in pts)
+                        {
+                            <circle class="dot" cx="@p.X.ToString("0.##", inv)" cy="@p.Y.ToString("0.##", inv)" r="4"></circle>
+                        }
+
+                        <line class="cross" data-dsh-cross x1="0" x2="0" y1="@plotTop" y2="@plotBottom" style="display:none"></line>
+                        <circle class="focus" data-dsh-focus cx="0" cy="0" r="7" style="display:none"></circle>
+
+                        @* Átlátszó sávok fogják el a hovert és a kattintást, a teljes magasságban. *@
+                        @for (var i = 0; i < pts.Count; i++)
+                        {
+                            var bw = n > 1 ? stepX : chartW;
+                            var bx = n > 1 ? pts[i].X - bw / 2 : 0;
+                            <rect class="band" data-i="@i" y="0" height="@chartH"
+                                  x="@bx.ToString("0.##", inv)" width="@bw.ToString("0.##", inv)"></rect>
+                        }
+                    </svg>
+                    <div class="dsh-xaxis">
+                        @for (var i = 0; i < pts.Count; i += labelStep)
+                        {
+                            <span style="left:@((pts[i].X / chartW * 100).ToString("0.##", inv))%">@pts[i].Label</span>
+                        }
+                    </div>
+                    <div class="dsh-tip" data-dsh-tip-box hidden></div>
+                </div>
+            }
+        </div>
+
+        <div class="dsh-card">
+            <div class="title">Top szálláshelyek bevétel szerint</div>
+            @if (!st.TopStays.Any())
+            {
+                <div class="empty">Még nincs mit rangsorolni ebben az időszakban.</div>
+            }
+            else
+            {
+                @foreach (var s in st.TopStays.Take(6))
+                {
+                    var share = topTotal > 0 ? (double)(s.Revenue / topTotal) * 100 : 0;
+                    var tip = s.Name + " — " + Labels.FormatMoney(s.Revenue, s.Currency) + " · " + s.Bookings + " foglalás · a bevétel "
+                              + share.ToString("0.#", hu) + "%-a"
+                              + (s.Rating is null ? "" : " · értékelés " + s.Rating.Value.ToString("0.#", hu) + "/10");
+                    <div class="dsh-bar" data-dsh-tip="@tip">
+                        <div class="top">
+                            <span class="name">@s.Name</span>
+                            <span class="amount">@Labels.FormatMoney(s.Revenue, s.Currency)</span>
+                        </div>
+                        <div class="track"><div class="fill" style="width:@s.Pct.ToString("0.#", inv)%"></div></div>
+                        <div class="foot">
+                            @(s.Rating is null ? "nincs értékelés" : "⭐ " + s.Rating.Value.ToString("0.#", hu) + "/10")
+                            · @s.Bookings foglalás
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="dsh-card">
+        <div class="dsh-card-head">
+            <div class="title">Foglalások — @st.RangeLabel</div>
+            <a class="dsh-export" asp-controller="Dashboard" asp-action="ExportBookings" asp-route-range="@st.Range">⬇ Exportálás Excelbe</a>
+        </div>
+        @if (!st.BookingRows.Any())
+        {
+            <div class="empty">Ebben az időszakban nem érkezett foglalás.</div>
+        }
+        else
+        {
+            <div class="dsh-table-wrap">
+                <table class="dsh-table">
+                    <thead>
+                    <tr>
+                        <th>Vendég</th>
+                        <th>Szálláshely</th>
+                        <th>Bejelentkezés</th>
+                        <th>Kijelentkezés</th>
+                        <th class="num">Éjszakák</th>
+                        <th class="num">Összeg</th>
+                        <th>Státusz</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var b in st.BookingRows)
+                    {
+                        <tr>
+                            <td class="strong">@b.Guest</td>
+                            <td>
+                                @b.Stay
+                                @if (!string.Equals(b.Stay, b.Unit, StringComparison.Ordinal))
+                                {
+                                    <div class="unit">@b.Unit</div>
+                                }
+                            </td>
+                            <td class="soft">@b.CheckIn.ToString("yyyy.MM.dd.")</td>
+                            <td class="soft">@b.CheckOut.ToString("yyyy.MM.dd.")</td>
+                            <td class="num soft">@b.Nights</td>
+                            <td class="num strong">@Labels.FormatMoney(b.Amount, b.Currency)</td>
+                            <td><span class="dsh-pill @PillClass(b.Status)">@Labels.Of(b.Status)</span></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            @if (st.BookingRowsTotal > st.BookingRows.Count)
+            {
+                <div class="dsh-more">
+                    A legfrissebb @st.BookingRows.Count foglalás látszik (összesen @st.BookingRowsTotal.ToString("N0", hu)) —
+                    a teljes lista az Excel-exportban van.
+                </div>
+            }
+        }
+    </div>
+
+    <div class="dsh-card">
+        <div class="title">Foglalási mutatók — @st.RangeLabel</div>
+        <div class="dsh-mini">
+            <div data-dsh-tip="A jóváhagyott foglalások átlagos hossza éjszakában.">
+                <div class="val">@st.AvgStayNights.ToString("0.#", hu)</div>
+                <div class="lbl">Átlagos tartózkodás (éj)</div>
+            </div>
+            <div data-dsh-tip="Hány nappal az érkezés előtt foglalnak a vendégek, átlagosan.">
+                <div class="val">@st.AvgLeadDays.ToString("0.#", hu)</div>
+                <div class="lbl">Átlagos előrefoglalás (nap)</div>
+            </div>
+            <div data-dsh-tip="A lemondott és elutasított foglalások aránya az időszak összes foglalásához képest.">
+                <div class="val">@((st.CancellationRate * 100).ToString("0.#", hu))%</div>
+                <div class="lbl">Lemondás / elutasítás</div>
+            </div>
+            <div data-dsh-tip="Azok a foglalások, amelyek olyan e-mail címről érkeztek, ahonnan már volt korábbi foglalás.">
+                <div class="val">@((st.RepeatGuestRate * 100).ToString("0.#", hu))%</div>
+                <div class="lbl">Visszatérő vendég</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dsh-card">
+        <div class="dsh-card-head">
+            <div class="title">
+                Foglaltsági naptár — utolsó 12 hónap
+                @if (heatFirst is not null && heatLast is not null)
+                {
+                    <span class="when">@heatFirst.Month.ToString("yyyy.MM.") – @heatLast.Month.ToString("yyyy.MM.") · minden négyzet egy nap</span>
+                }
+            </div>
+            <div class="dsh-legend">
+                <span>Kevesebb</span>
+                <i class="z"></i>
+                <i style="background:rgba(28,61,44,0.35)"></i>
+                <i style="background:rgba(28,61,44,0.6)"></i>
+                <i style="background:rgba(28,61,44,0.85)"></i>
+                <i style="background:rgba(28,61,44,1)"></i>
+                <span>Több</span>
+            </div>
+        </div>
+
+        <div class="dsh-months">
+            @foreach (var m in st.HeatmapMonths)
+            {
+                <a class="dsh-month" asp-controller="Calendar" asp-action="Index" asp-route-year="@m.Month.Year" asp-route-month="@m.Month.Month">
+                    <div class="mhead">
+                        <span class="name">@m.Label</span>
+                        <span class="occ @(m.OccupancyPct >= 50 ? "hi" : "")"
+                              data-dsh-tip="Kihasználtság ebben a hónapban: @m.OccupancyPct.ToString("0.#", hu)% (@m.UnitNights egység-éjszaka)">@m.OccupancyPct.ToString("0", hu)%</span>
+                    </div>
+                    <div class="wd">
+                        @foreach (var w in weekdayNames)
+                        {
+                            <i>@w</i>
+                        }
+                    </div>
+                    <div class="days">
+                        @for (var i = 0; i < m.LeadingBlanks; i++)
+                        {
+                            <i class="pad"></i>
+                        }
+                        @foreach (var d in m.Days)
+                        {
+                            var weekend = d.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                            var alpha = st.HeatmapMax <= 0 ? 0 : Math.Min(0.25 + d.Count / (double)st.HeatmapMax * 0.75, 1);
+                            var cls = "day"
+                                      + (d.Count > 0 ? (alpha > 0.55 ? " on dark" : " on") : " z")
+                                      + (weekend ? " we" : "")
+                                      + (d.IsFuture ? " fut" : "")
+                                      + (d.IsToday ? " today" : "");
+                            var style = d.Count > 0 ? "background:rgba(28,61,44," + alpha.ToString("0.##", inv) + ")" : null;
+                            var tip = d.Date.ToString("yyyy. MM. dd.") + " ("
+                                      + d.Date.ToDateTime(TimeOnly.MinValue).ToString("dddd", hu) + ") — "
+                                      + (d.Count > 0 ? d.Count + " foglalt egység-éjszaka" : "nincs foglalás");
+                            <i class="@cls" style="@style" data-dsh-tip="@tip">@d.Date.Day</i>
+                        }
+                    </div>
+                    <div class="mfoot">@m.BookedDays / @m.Days.Count nap foglalt</div>
+                </a>
+            }
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/dashboard.css" asp-append-version="true"/>
+}
+
+@section Scripts {
+    <script src="~/js/dashboard-stats.js" asp-append-version="true"></script>
+}

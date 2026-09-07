@@ -1,0 +1,67 @@
+@model List<AvailabilityRule>
+@{
+    ViewData["Title"] = "Naptár-szabályok";
+    ViewData["RulesTab"] = "availability";
+    var usage = (Dictionary<int, int>)ViewBag.UsageByRule;
+    string[] honapok = { "", "jan", "feb", "már", "ápr", "máj", "jún", "júl", "aug", "szep", "okt", "nov", "dec" };
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Szabályok</h1>
+        <div class="sub">A naptár-szabály mondja meg, mikor adható ki egy apartman (egész évben / szezonban / csak hétvégén), hány éjszaka foglalható, mikor van check-in/out, és mennyi a takarítási idő.</div>
+    </div>
+    <div class="actions">
+        <a asp-action="AvailabilityEdit" class="btn btn-primary">+ Új naptár-szabály</a>
+    </div>
+</div>
+<partial name="_RulesTabs" />
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">📅</div>
+        <div class="ttl">Még nincs naptár-szabályod</div>
+        <p>Hozz létre egyet (pl. „Egész éves kiadás” vagy „Nyári szezon”), és rendeld az apartmanjaidhoz — a rendszer onnantól magától tudja, mikor foglalható a szállásod.</p>
+        <a asp-action="AvailabilityEdit" class="btn btn-primary mt-2">+ Új naptár-szabály</a>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var r in Model)
+        {
+            <div class="col-md-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <h2 class="h5">@r.Name</h2>
+                            <span class="badge bg-secondary align-self-start">@(usage.GetValueOrDefault(r.Id)) apartman</span>
+                        </div>
+                        <ul class="list-unstyled small mb-0">
+                            <li>📅 @(r.OpenAllYear ? "Egész évben kiadható" : $"Kiadható: {honapok[r.MonthFrom]}–{honapok[r.MonthTo]}")@(r.WeekendsOnly ? " · csak hétvégén" : "")</li>
+                            <li>🛏️ Min. @r.MinNights éj · max. @r.MaxNights éj</li>
+                            <li>🕐 Check-in @r.CheckInTime.ToString("HH:mm")-tól · check-out @r.CheckOutTime.ToString("HH:mm")-ig</li>
+                        </ul>
+                    </div>
+                    <div class="card-footer bg-white d-flex gap-2">
+                        <a asp-action="AvailabilityEdit" asp-route-id="@r.Id" class="btn btn-sm btn-outline-primary">Szerkesztés</a>
+                        <form asp-action="DeleteAvailability" asp-route-id="@r.Id" method="post" class="ms-auto"
+                              onsubmit="return confirm('Biztosan törlöd ezt a naptár-szabályt? Az apartmanokról lekerül a hozzárendelés.');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Törlés</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

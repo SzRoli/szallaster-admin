@@ -1,0 +1,387 @@
+﻿@using foglalas.Services
+@model foglalas.Controllers.SubscriptionIndexVm
+@{
+    ViewData["Title"] = "Előfizetés";
+    var alap = Model.Plans.FirstOrDefault(p => p.Kind == PlanKind.Free);
+    var premium = Model.Plans.FirstOrDefault(p => p.Kind == PlanKind.Paid);
+    var egyedi = Model.Plans.FirstOrDefault(p => p.Kind == PlanKind.Custom);
+    var currentPlanId = Model.Active?.PlanId;
+    var onPremium = premium is not null && currentPlanId == premium.Id;
+    var periodEnd = Model.Active?.CurrentPeriodEndUtc?.ToLocalTime();
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Előfizetés</h1>
+        <div class="sub">Válaszd ki, melyik csomag illik hozzád — bármikor válthatsz.</div>
+    </div>
+</div>
+
+@if (ViewData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (ViewData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@if (Model.Trial.InTrial)
+{
+    <div class="adm-attention mb-4">
+        <span class="pulse">⏳</span>
+        <div>
+            <strong>Próbaidő: @Model.Trial.DaysLeft nap van hátra.</strong>
+            A próbaidő lejárta után csomagot kell választanod a folytatáshoz.
+        </div>
+    </div>
+}
+else if (Model.Active is null)
+{
+    <div class="adm-attention mb-4">
+        <span class="pulse">🔒</span>
+        <div><strong>A próbaidő lejárt.</strong> Válassz egy csomagot a folytatáshoz.</div>
+    </div>
+}
+
+@* Ütemezett változás: a partner a kifizetett időszakot végig használhatja, és addig
+   bármikor meggondolhatja magát — a visszavonás nem jár újabb fizetéssel. *@
+@if (Model.HasPendingChange && Model.Active is not null)
+{
+    <div class="alert alert-warning d-flex flex-wrap gap-3 align-items-center justify-content-between">
+        <div>
+            @if (Model.Active.CancelAtPeriodEnd)
+            {
+                <strong>Az előfizetésed @(periodEnd?.ToString("yyyy. MM. dd.") ?? "az időszak végén") megszűnik.</strong>
+                <span>Addig minden funkció változatlanul elérhető, utána az Alap csomagra váltunk.</span>
+            }
+            else if (Model.Active.PendingCycle is not null)
+            {
+                <strong>
+                    A jelenlegi időszak végén@(periodEnd is null ? "" : $" ({periodEnd.Value:yyyy. MM. dd.})")
+                    @PlanPricing.CycleLabel(Model.Active.PendingCycle.Value).ToLowerInvariant() előfizetésre váltunk.
+                </strong>
+                <span>A mostani ciklusod addig érintetlen — nem terhelünk semmit.</span>
+            }
+        </div>
+        @if (Model.HasStripeSubscription && premium is not null)
+        {
+            <form asp-action="StartCheckout" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="planId" value="@premium.Id"/>
+                <input type="hidden" name="cycle" value="@Model.Active.Cycle"/>
+                <button type="submit" class="btn btn-outline-dark">Mégis maradok</button>
+            </form>
+        }
+    </div>
+}
+
+@if (Model.Active is not null)
+{
+    <div class="card mb-4">
+        <div class="card-body d-flex flex-wrap gap-4 align-items-center justify-content-between">
+            <div>
+                <div class="text-muted small">Jelenlegi csomagod</div>
+                <div class="fw-semibold fs-5">
+                    @(Model.Active.Plan?.Name ?? "—")
+                    @if (Model.Active.Provider == PaymentProvider.Stripe)
+                    {
+                        <span class="text-muted fs-6">· @PlanPricing.CycleLabel(Model.Active.Cycle).ToLowerInvariant() fizetés</span>
+                    }
+                </div>
+            </div>
+            @if (periodEnd is not null)
+            {
+                <div>
+                    <div class="text-muted small">@(Model.Active.CancelAtPeriodEnd ? "Eddig használhatod" : "Következő fordulónap")</div>
+                    <div class="fw-semibold">@periodEnd.Value.ToString("yyyy. MM. dd.")</div>
+                </div>
+            }
+            @if (Model.Active.StripeStatus == "past_due")
+            {
+                <div class="text-danger fw-semibold">Sikertelen terhelés — ellenőrizd a kártyádat.</div>
+            }
+        </div>
+    </div>
+}
+
+<div class="row g-4">
+    @if (alap is not null)
+    {
+        <div class="col-lg-4">
+            <div class="plan-tile @(currentPlanId == alap.Id ? "current" : "")">
+                @if (currentPlanId == alap.Id)
+                {
+                    <span class="plan-badge current">Jelenlegi csomagod</span>
+                }
+                <div class="plan-name">@alap.Name</div>
+                <div class="plan-price">Ingyenes</div>
+                <div class="plan-price-note">@(alap.CommissionPercent.ToString("0.#"))% jutalék a foglalásokból</div>
+                <p class="plan-desc">@alap.Description</p>
+                @if (currentPlanId != alap.Id)
+                {
+                    <form asp-action="ChooseFree" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="planId" value="@alap.Id"/>
+                        <button type="submit" class="btn btn-outline-primary w-100">Választom</button>
+                    </form>
+                    @if (Model.HasStripeSubscription)
+                    {
+                        <div class="plan-price-note mt-2">
+                            A Prémium a kifizetett időszak végéig megmarad — nem veszítesz napokat.
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+
+    @if (premium is not null)
+    {
+        var monthly = premium.MonthlyFee;
+        var halfYear = PlanPricing.TotalPrice(premium, BillingCycle.HalfYear);
+        var yearly = PlanPricing.TotalPrice(premium, BillingCycle.Yearly);
+        <div class="col-lg-4">
+            <div class="plan-tile featured @(onPremium ? "current" : "")">
+                <span class="plan-badge featured">Ajánlott</span>
+                @if (onPremium)
+                {
+                    <span class="plan-badge current">Jelenlegi csomagod</span>
+                }
+                <div class="plan-name">@premium.Name</div>
+
+                @* A kezdő fül a partner MOSTANI ciklusa, hogy a "Váltás" gomb ne váltson véletlenül
+                   havira azon, aki éppen éves előfizetésen van. *@
+                @{ var startCycle = onPremium ? Model.Active!.Cycle.ToString() : "Monthly"; }
+                <div class="adm-tabs plan-cycle-tabs" data-monthly="@monthly" data-halfyear="@halfYear" data-yearly="@yearly">
+                    <a href="#" data-cycle="Monthly" class="@(startCycle == "Monthly" ? "active" : "")">Havi</a>
+                    <a href="#" data-cycle="HalfYear" class="@(startCycle == "HalfYear" ? "active" : "")">Féléves</a>
+                    <a href="#" data-cycle="Yearly" class="@(startCycle == "Yearly" ? "active" : "")">Éves</a>
+                </div>
+
+                <div class="plan-price"><span class="plan-price-amount">@monthly.ToString("N0")</span> Ft</div>
+                <div class="plan-price-note plan-cycle-note">havonta, a kiválasztott ciklusnak megfelelően előre fizetve</div>
+                <div class="plan-price-note">@(premium.CommissionPercent.ToString("0.#"))% jutalék a foglalásokból</div>
+                <p class="plan-desc">@premium.Description</p>
+
+                @if (Model.StripeConfigured)
+                {
+                    <form asp-action="StartCheckout" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="planId" value="@premium.Id"/>
+                        <input type="hidden" name="cycle" value="@startCycle" class="plan-cycle-input"/>
+                        <button type="submit" class="btn btn-primary w-100">
+                            @(onPremium ? "Váltás a kiválasztott ciklusra" : "Előfizetek")
+                        </button>
+                    </form>
+                    @if (onPremium)
+                    {
+                        @* A két irány szándékosan másképp működik, ezért itt is kiírjuk. *@
+                        <div class="plan-price-note mt-2">
+                            Hosszabb ciklusra azonnal váltunk, és a bennmaradt napokat jóváírjuk —
+                            csak a különbözetet fizeted. Rövidebb ciklus a mostani időszak végén lép életbe.
+                        </div>
+                        @* A lemondás oda kerül, ahol az előfizetés is van — így nem kell külön szekciót keresni. *@
+                        @if (!Model.Active!.CancelAtPeriodEnd)
+                        {
+                            <button type="button" class="btn btn-outline-danger w-100 mt-2"
+                                    data-bs-toggle="modal" data-bs-target="#cancelSubModal">
+                                Előfizetés megszüntetése
+                            </button>
+                        }
+                    }
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary w-100" disabled>Hamarosan elérhető</button>
+                }
+            </div>
+        </div>
+    }
+
+    @if (egyedi is not null)
+    {
+        <div class="col-lg-4">
+            <div class="plan-tile">
+                <div class="plan-name">@egyedi.Name</div>
+                <div class="plan-price">Egyedi árazás</div>
+                <div class="plan-price-note">&nbsp;</div>
+                <p class="plan-desc">@egyedi.Description</p>
+                <button type="button" class="btn btn-outline-primary w-100" data-bs-toggle="modal" data-bs-target="#quoteModal">
+                    Ajánlatot kérek
+                </button>
+                @if (currentPlanId == egyedi.Id && !Model.Active!.CancelAtPeriodEnd)
+                {
+                    <button type="button" class="btn btn-outline-danger w-100 mt-2"
+                            data-bs-toggle="modal" data-bs-target="#cancelSubModal">
+                        Előfizetés megszüntetése
+                    </button>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card mt-4 border-danger-subtle">
+    <div class="card-body d-flex flex-wrap gap-3 align-items-center justify-content-between">
+        <div>
+            <div class="fw-semibold">Felhasználó törlése</div>
+            <div class="text-muted small">
+                A fiókod azonnal lezárul és nem tudsz többé belépni. Az előfizetésed is megszűnik.
+            </div>
+        </div>
+        <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#deleteAccountModal">
+            Felhasználó törlése
+        </button>
+    </div>
+</div>
+
+<div class="modal fade" id="quoteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form asp-action="RequestQuote" method="post" class="modal-content">
+            @Html.AntiForgeryToken()
+            <div class="modal-header">
+                <h5 class="modal-title">Egyedi ajánlat kérése</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label">Írd le, mire lenne szükséged (pl. mekkora szálláshelyed van, mire lenne kíváncsi):</label>
+                <textarea name="message" class="form-control" rows="5" required></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégse</button>
+                <button type="submit" class="btn btn-primary">Küldés</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="cancelSubModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form asp-action="CancelSubscription" method="post" class="modal-content reason-form">
+            @Html.AntiForgeryToken()
+            <div class="modal-header">
+                <h5 class="modal-title">Előfizetés megszüntetése</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+            </div>
+            <div class="modal-body">
+                @if (Model.HasStripeSubscription)
+                {
+                    <div class="alert alert-info">
+                        A rendszert @(periodEnd?.ToString("yyyy. MM. dd.") ?? "a jelenlegi időszak végéig") változatlanul
+                        használhatod — csak utána váltunk az Alap csomagra.
+                    </div>
+                }
+                <p class="mb-2">Segíts, hogy jobbak lehessünk: miért mondod le?</p>
+                @foreach (var (reason, i) in CancellationReasons.Subscription.Select((r, i) => (r, i)))
+                {
+                    <div class="form-check">
+                        <input class="form-check-input reason-radio" type="radio" name="reason" value="@reason"
+                               id="cancelReason@(i)" required/>
+                        <label class="form-check-label" for="cancelReason@(i)">@reason</label>
+                    </div>
+                }
+                <div class="mt-3 reason-comment d-none">
+                    <label class="form-label">Írd le pár szóban, mi volt a gond:</label>
+                    <textarea name="comment" class="form-control" rows="3"></textarea>
+                </div>
+                <div class="text-muted small mt-3">
+                    A kifizetett időszak végéig minden marad, utána az Alap (ingyenes) csomagra váltunk.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégse</button>
+                <button type="submit" class="btn btn-danger">Előfizetés megszüntetése</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="deleteAccountModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form asp-action="DeleteAccount" method="post" class="modal-content reason-form">
+            @Html.AntiForgeryToken()
+            <div class="modal-header">
+                <h5 class="modal-title">Felhasználó törlése</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger">
+                    A fiókod azonnal lezárul, és többé nem tudsz belépni. A futó előfizetésed is megszűnik.
+                </div>
+                <p class="mb-2">Miért törlöd a fiókodat?</p>
+                @foreach (var (reason, i) in CancellationReasons.Account.Select((r, i) => (r, i)))
+                {
+                    <div class="form-check">
+                        <input class="form-check-input reason-radio" type="radio" name="reason" value="@reason"
+                               id="deleteReason@(i)" required/>
+                        <label class="form-check-label" for="deleteReason@(i)">@reason</label>
+                    </div>
+                }
+                <div class="mt-3 reason-comment d-none">
+                    <label class="form-label">Írd le pár szóban, mi volt a gond:</label>
+                    <textarea name="comment" class="form-control" rows="3"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégse</button>
+                <button type="submit" class="btn btn-danger">Fiók végleges lezárása</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Ciklusválasztó: a fül állítja a beküldendő ciklust és a kiírt árat. A data-* attribútumok
+        // a ciklus TELJES árát tartalmazzák (a kedvezmény már beleszámolva), ezért a havi vetítést
+        // itt osztjuk vissza — így látszik, mennyit spórol a hosszabb ciklussal.
+        document.querySelectorAll('.plan-cycle-tabs').forEach(function (tabs) {
+            var tile = tabs.closest('.plan-tile');
+            var amount = tile.querySelector('.plan-price-amount');
+            var note = tile.querySelector('.plan-cycle-note');
+            var input = tile.querySelector('.plan-cycle-input');
+            var prices = {
+                Monthly: { total: +tabs.dataset.monthly, months: 1, note: 'havonta fizetve' },
+                HalfYear: { total: +tabs.dataset.halfyear, months: 6, note: 'félévente, egy összegben' },
+                Yearly: { total: +tabs.dataset.yearly, months: 12, note: 'évente, egy összegben' }
+            };
+
+            function show(cycle) {
+                var p = prices[cycle];
+                if (!p) return;
+                amount.textContent = p.total.toLocaleString('hu-HU');
+                note.textContent = p.months === 1
+                    ? p.note
+                    : p.note + ' (≈ ' + Math.round(p.total / p.months).toLocaleString('hu-HU') + ' Ft/hó)';
+                if (input) input.value = cycle;
+                tabs.querySelectorAll('a').forEach(function (a) {
+                    a.classList.toggle('active', a.dataset.cycle === cycle);
+                });
+            }
+
+            tabs.querySelectorAll('a').forEach(function (a) {
+                a.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    show(a.dataset.cycle);
+                });
+            });
+
+            var initial = tabs.querySelector('a.active');
+            if (initial) show(initial.dataset.cycle);
+        });
+
+        // Az "Egyéb" indoknál kérünk csak szöveges megjegyzést — a többinél fölösleges gépelés lenne.
+        document.querySelectorAll('.reason-form').forEach(function (form) {
+            var comment = form.querySelector('.reason-comment');
+            var textarea = comment.querySelector('textarea');
+            form.querySelectorAll('.reason-radio').forEach(function (radio) {
+                radio.addEventListener('change', function () {
+                    var other = radio.value === '@CancellationReasons.Other';
+                    comment.classList.toggle('d-none', !other);
+                    textarea.required = other;
+                });
+            });
+        });
+    </script>
+}

@@ -1,0 +1,282 @@
+@using System.Text.Json
+@model foglalas.Controllers.AdminAnalyticsVm
+@{
+    ViewData["Title"] = "Analitika";
+    var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Analitika</h1>
+        <div class="sub">Látogatottság, API-hívások, élő nézők és partnerenkénti aktivitás.</div>
+    </div>
+</div>
+
+<form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-4">
+    <div>
+        <label class="form-label small mb-1">Ettől</label>
+        <input type="date" name="from" class="form-control" value="@Model.From.ToString("yyyy-MM-dd")"/>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Eddig</label>
+        <input type="date" name="to" class="form-control" value="@Model.To.ToString("yyyy-MM-dd")"/>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Partner</label>
+        <select name="partnerId" class="form-select">
+            <option value="">Összes</option>
+            @foreach (var p in Model.AllPartners)
+            {
+                <option value="@p.Id" selected="@(p.Id == Model.PartnerId)">@p.Name</option>
+            }
+        </select>
+    </div>
+    <div>
+        <label class="form-label small mb-1">Típus</label>
+        <select name="kind" class="form-select">
+            <option value="">Összes</option>
+            <option value="Page" selected="@(Model.Kind == foglalas.Models.ViewKind.Page)">Oldal</option>
+            <option value="Api" selected="@(Model.Kind == foglalas.Models.ViewKind.Api)">API</option>
+        </select>
+    </div>
+    <button type="submit" class="btn btn-outline-secondary">Szűrés</button>
+</form>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="adm-stat">
+            <div class="icon">👁️</div>
+            <div><div class="num">@Model.TotalViews.ToString("N0")</div><div class="lbl">Oldalmegnyitás/API-hívás</div></div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="adm-stat">
+            <div class="icon">👤</div>
+            <div><div class="num">@Model.UniqueVisitors.ToString("N0")</div><div class="lbl">Egyedi látogató</div></div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="adm-stat">
+            <div class="icon">🟢</div>
+            <div><div class="num" id="onlineNowNum">@Model.OnlineNow</div><div class="lbl">Most aktív (2 percen belül)</div></div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="adm-stat">
+            <div class="icon">🔎</div>
+            <div><div class="num">@Model.AnonymousLeadCount.ToString("N0")</div><div class="lbl">Érdeklődő (login/regisztráció)</div></div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">Aktivitás naponta</div>
+            <div class="card-body">
+                <canvas id="trendChart" height="90"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+                Ki néz most
+                <span class="badge text-bg-success">élő</span>
+            </div>
+            <ul class="adm-booking-list" id="liveList">
+                <li>Frissítés...</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@if (Model.GuestByPartner.Any())
+{
+    <div class="card mb-4">
+        <div class="card-header bg-white fw-semibold">Vendégek szálláshelyenként (anonim foglalók)</div>
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead><tr><th>Partner</th><th class="text-end">Megtekintés</th></tr></thead>
+                <tbody>
+                @foreach (var g in Model.GuestByPartner)
+                {
+                    <tr><td>@g.Name</td><td class="text-end">@g.Count</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+<div class="card mb-4">
+    <div class="card-header bg-white fw-semibold">Partnerenkénti heti-órás heatmap</div>
+    <div class="card-body">
+        <div class="d-flex gap-2 align-items-end mb-3">
+            <div>
+                <label class="form-label small mb-1">Partner a heatmaphez</label>
+                <select id="heatmapPartner" class="form-select">
+                    <option value="">Válassz partnert…</option>
+                    @foreach (var p in Model.AllPartners)
+                    {
+                        <option value="@p.Id" selected="@(p.Id == Model.PartnerId)">@p.Name</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div id="heatmapGrid"></div>
+        <div id="heatmapDetail" class="mt-3"></div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold">Legutóbbi események</div>
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle small">
+            <thead>
+            <tr><th>Időpont</th><th>Ki</th><th>Típus</th><th>Kontroller/Akció</th><th>Útvonal</th><th class="text-end">Státusz</th></tr>
+            </thead>
+            <tbody>
+            @foreach (var v in Model.Recent)
+            {
+                <tr>
+                    <td class="text-nowrap">@v.TimestampUtc.ToLocalTime().ToString("MM.dd. HH:mm:ss")</td>
+                    <td>
+                        @if (v.PartnerId is not null)
+                        {
+                            @Model.RecentPartnerNames.GetValueOrDefault(v.PartnerId.Value, $"#{v.PartnerId}")
+                        }
+                        else
+                        {
+                            <span class="text-secondary">
+                                @(v.VisitorKind == foglalas.Models.VisitorKind.AnonymousLead ? "Anonim (érdeklődő)" : v.VisitorKind == foglalas.Models.VisitorKind.AnonymousGuest ? "Anonim (vendég)" : "Anonim")
+                            </span>
+                        }
+                    </td>
+                    <td>@(v.Kind == foglalas.Models.ViewKind.Api ? "API" : "Oldal")</td>
+                    <td>@v.Controller / @v.Action</td>
+                    <td class="text-secondary text-truncate" style="max-width:260px;">@v.Path</td>
+                    <td class="text-end">@v.StatusCode</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            var trendLabels = @Html.Raw(JsonSerializer.Serialize(Model.TrendLabels, jsonOpts));
+            var trendCounts = @Html.Raw(JsonSerializer.Serialize(Model.TrendCounts, jsonOpts));
+
+            new Chart(document.getElementById('trendChart'), {
+                type: 'line',
+                data: {
+                    labels: trendLabels,
+                    datasets: [{
+                        label: 'Aktivitás',
+                        data: trendCounts,
+                        borderColor: '#1f513f',
+                        backgroundColor: 'rgba(31,81,63,.12)',
+                        fill: true,
+                        tension: 0.25
+                    }]
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            function esc(s) {
+                var div = document.createElement('div');
+                div.textContent = s ?? '';
+                return div.innerHTML;
+            }
+
+            function refreshLive() {
+                fetch('@Url.Action("AnalyticsLive")')
+                    .then(function (r) { return r.json(); })
+                    .then(function (rows) {
+                        var el = document.getElementById('liveList');
+                        document.getElementById('onlineNowNum').textContent = rows.length;
+                        if (!rows.length) {
+                            el.innerHTML = '<li class="text-secondary">Jelenleg senki sincs aktív.</li>';
+                            return;
+                        }
+                        el.innerHTML = rows.map(function (r) {
+                            return '<li><div class="who">' + esc(r.who) + '</div>' +
+                                '<div class="when">' + esc(r.path) + ' — ' + esc(r.lastSeen) + '</div></li>';
+                        }).join('');
+                    });
+            }
+            refreshLive();
+            setInterval(refreshLive, 30000);
+
+            var weekdayLabels = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];
+
+            function renderHeatmap(cells) {
+                var max = Math.max.apply(null, cells.map(function (c) { return c[2]; })) || 1;
+                var grid = document.getElementById('heatmapGrid');
+                var html = '<div style="display:grid;grid-template-columns:32px repeat(24,1fr);gap:2px;font-size:.68rem;">';
+                html += '<div></div>';
+                for (var h = 0; h < 24; h++) html += '<div class="text-center text-secondary">' + h + '</div>';
+                for (var d = 0; d < 7; d++) {
+                    html += '<div class="text-secondary">' + weekdayLabels[d] + '</div>';
+                    for (var h2 = 0; h2 < 24; h2++) {
+                        var cell = cells.find(function (c) { return c[0] === d && c[1] === h2; });
+                        var count = cell ? cell[2] : 0;
+                        // 0 esetén jól látható szürke alap — enélkül adatmentes időszaknál az egész
+                        // heatmap láthatatlannak tűnne a fehér háttéren.
+                        var bg = count === 0 ? '#e8ede9' : 'rgba(31,81,63,' + Math.min(0.2 + (count / max) * 0.8, 1) + ')';
+                        html += '<div class="heatmap-cell" data-d="' + d + '" data-h="' + h2 + '" data-count="' + count + '" ' +
+                            'title="' + weekdayLabels[d] + ' ' + h2 + ':00 — ' + count + '" ' +
+                            'style="aspect-ratio:1;border-radius:3px;cursor:pointer;background:' + bg + ';"></div>';
+                    }
+                }
+                html += '</div>';
+                grid.innerHTML = html;
+
+                grid.querySelectorAll('.heatmap-cell').forEach(function (cellEl) {
+                    cellEl.addEventListener('click', function () {
+                        var d = cellEl.getAttribute('data-d'), h = cellEl.getAttribute('data-h');
+                        var partnerId = document.getElementById('heatmapPartner').value;
+                        if (!partnerId) return;
+                        fetch('@Url.Action("AnalyticsHeatmapCell")?partnerId=' + partnerId + '&weekday=' + d + '&hour=' + h)
+                            .then(function (r) { return r.json(); })
+                            .then(function (rows) {
+                                var detail = document.getElementById('heatmapDetail');
+                                if (!rows.length) {
+                                    detail.innerHTML = '<div class="text-secondary small">Nincs esemény ebben a sávban.</div>';
+                                    return;
+                                }
+                                detail.innerHTML = '<div class="fw-semibold small mb-2">' + weekdayLabels[d] + ' ' + h + ':00–' + h + ':59</div>' +
+                                    '<ul class="adm-booking-list">' + rows.map(function (r) {
+                                        return '<li><div class="who">' + esc(r.controller) + ' / ' + esc(r.action) + '</div>' +
+                                            '<div class="when">' + esc(r.timestamp) + ' — ' + esc(r.path) + '</div></li>';
+                                    }).join('') + '</ul>';
+                            });
+                    });
+                });
+            }
+
+            function loadHeatmap(partnerId) {
+                if (!partnerId) {
+                    document.getElementById('heatmapGrid').innerHTML = '<div class="text-secondary small">Válassz partnert a heatmap megtekintéséhez.</div>';
+                    document.getElementById('heatmapDetail').innerHTML = '';
+                    return;
+                }
+                fetch('@Url.Action("AnalyticsHeatmap")?partnerId=' + partnerId)
+                    .then(function (r) { return r.json(); })
+                    .then(renderHeatmap);
+            }
+
+            document.getElementById('heatmapPartner').addEventListener('change', function () {
+                loadHeatmap(this.value);
+            });
+            loadHeatmap(document.getElementById('heatmapPartner').value);
+        })();
+    </script>
+}

@@ -1,0 +1,32 @@
+@* AI súgó — lebegő csevegő panel. A _Layout tölti be minden bejelentkezett oldalon, a
+   megnyitó gomb a hibajelentő FAB menüjében van (💬). *@
+
+<form id="aiTokenForm">@Html.AntiForgeryToken()</form>
+
+<div id="aiPanel" class="ai-panel"
+     data-status-url="@Url.Action("Status", "Assistant")"
+     data-list-url="@Url.Action("Conversations", "Assistant")"
+     data-conversation-url="@Url.Action("Conversation", "Assistant")"
+     data-send-url="@Url.Action("Send", "Assistant")"
+     data-delete-url="@Url.Action("DeleteConversation", "Assistant")">
+    <div class="ai-head">
+        <span>🤖</span>
+        <span class="title" id="aiTitle">AI súgó</span>
+        <button type="button" id="aiHistoryBtn" title="Korábbi csevegések">🕘</button>
+        <button type="button" id="aiNew" title="Új csevegés">＋</button>
+        <button type="button" id="aiClose" title="Bezárás">✕</button>
+    </div>
+
+    <div class="ai-body" id="aiBody"></div>
+    <div class="ai-history" id="aiHistory"></div>
+
+    <div class="ai-foot">
+        <div class="row-input">
+            <textarea id="aiInput" rows="1" placeholder="Kérdezz valamit… (Enter: küldés)"></textarea>
+            <button type="button" class="ai-send" id="aiSend">Küldés</button>
+        </div>
+        <div class="ai-meta"><span id="aiMeta"></span></div>
+    </div>
+</div>
+
+<script src="~/js/ai-helper.js" asp-append-version="true"></script>

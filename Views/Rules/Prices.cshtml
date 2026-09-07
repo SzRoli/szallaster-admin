@@ -1,0 +1,83 @@
+@model List<PriceRule>
+@{
+    ViewData["Title"] = "Árszabályok";
+    ViewData["RulesTab"] = "prices";
+    var usage = (Dictionary<int, int>)ViewBag.UsageByRule;
+    string[] honapok = { "", "jan", "feb", "már", "ápr", "máj", "jún", "júl", "aug", "szep", "okt", "nov", "dec" };
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Szabályok</h1>
+        <div class="sub">Elnevezett árszabályok (pl. „Főszezon”, „Alap árazás”) — az <a asp-controller="Apartments" asp-action="Index">Apartmanok</a> oldalon rendeled őket a szállásokhoz, a napi árak ezekből számolódnak (hétköznap / hétvége / ünnepnap bontásban).</div>
+    </div>
+    <div class="actions">
+        <a asp-action="PriceEdit" class="btn btn-primary">+ Új árszabály</a>
+    </div>
+</div>
+<partial name="_RulesTabs" />
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">💰</div>
+        <div class="ttl">Még nincs árszabályod</div>
+        <p>Hozz létre egyet (pl. „Alap árazás”), állítsd be a hétköznapi, hétvégi és ünnepnapi árakat, és rendeld az apartmanjaidhoz — az árak onnantól maguktól számolódnak.</p>
+        <a asp-action="PriceEdit" class="btn btn-primary mt-2">+ Új árszabály</a>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var r in Model)
+        {
+            <div class="col-md-6">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <h2 class="h5">@r.Name</h2>
+                            <span class="badge bg-secondary align-self-start">@(usage.GetValueOrDefault(r.Id)) apartman</span>
+                        </div>
+                        <ul class="list-unstyled small mb-0">
+                            @foreach (var it in r.Items.OrderBy(i => i.MonthFrom))
+                            {
+                                <li class="mb-1">
+                                    <strong>@honapok[it.MonthFrom]–@honapok[it.MonthTo]:</strong>
+                                    @if (it.FixedPrice.HasValue)
+                                    {
+                                        <text>minden nap @it.FixedPrice.Value.ToString("N0") Ft</text>
+                                    }
+                                    else
+                                    {
+                                        @if (it.WeekdayPrice.HasValue) { <text>hétköznap @it.WeekdayPrice.Value.ToString("N0") Ft · </text> }
+                                        @if (it.WeekendPrice.HasValue) { <text>hétvége @it.WeekendPrice.Value.ToString("N0") Ft</text> }
+                                    }
+                                    @if (it.HolidayPrice.HasValue)
+                                    {
+                                        <text> · ünnepnap@(it.HolidayExtendDays > 0 ? $" ±{it.HolidayExtendDays} nap" : "") @it.HolidayPrice.Value.ToString("N0") Ft</text>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                    <div class="card-footer bg-white d-flex gap-2">
+                        <a asp-action="PriceEdit" asp-route-id="@r.Id" class="btn btn-sm btn-outline-primary">Szerkesztés</a>
+                        <form asp-action="DeletePrice" asp-route-id="@r.Id" method="post" class="ms-auto"
+                              onsubmit="return confirm('Biztosan törlöd ezt az árszabályt? Az apartmanokról lekerül a hozzárendelés.');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Törlés</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

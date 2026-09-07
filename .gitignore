@@ -1,0 +1,39 @@
+## Build eredmények
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+publish/
+*.user
+*.suo
+*.userprefs
+
+## NuGet
+/packages/
+*.nupkg
+
+## Rider / JetBrains
+.idea/
+riderModule.iml
+/_ReSharper.Caches/
+_ReSharper*/
+
+## Visual Studio
+.vs/
+*.cache
+
+## Titkok - NE kerüljön a repóba!
+appsettings.json
+appsettings.Development.json
+appsettings.Production.json
+appsettings.*.local.json
+*.pfx
+
+## Feltöltött tartalom, logok
+wwwroot/uploads/
+logs/
+*.log
+
+## OS
+Thumbs.db
+.DS_Store

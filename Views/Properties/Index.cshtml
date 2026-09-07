@@ -1,0 +1,132 @@
+@using foglalas.Services
+@inject Microsoft.Extensions.Options.IOptions<AppOptions> AppOpts
+@model List<Property>
+@{
+    ViewData["Title"] = "Szálláshelyek";
+    // A vendégeknek szánt link mindig a publikus (szallaster.hu) domainre mutasson, ne az admin felület hostjára.
+    var siteBase = AppOpts.Value.BaseUrl.TrimEnd('/');
+    var partnerSlug = (string?)ViewBag.WorkspaceSlug;
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Szálláshelyek</h1>
+        <div class="sub">Minden szállásod egy helyen. Az új szálláshelyeket a lépésről lépésre haladó varázsló vezeti végig — bármikor megszakíthatod és folytathatod.</div>
+    </div>
+    <div class="actions">
+        <a asp-action="Wizard" class="btn btn-primary">+ Új szálláshely</a>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">🏢</div>
+        <div class="ttl">Még nincs szálláshelyed</div>
+        <p>Indítsd el a varázslót: kiválasztod a szállástípust, majd lépésről lépésre megadod az adatokat, képeket és árakat.</p>
+        <a asp-action="Wizard" class="btn btn-primary mt-2">+ Új szálláshely</a>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-md-6 col-lg-4">
+            <a asp-action="Wizard" class="adm-add-card">
+                <span class="adm-add-card-plus">+</span>
+                <span>Új szálláshely</span>
+            </a>
+        </div>
+        @foreach (var p in Model)
+        {
+            var cover = p.Photos.FirstOrDefault(x => x.IsCover)?.Url
+                        ?? p.Photos.FirstOrDefault()?.Url;
+            var capacity = p.Rooms.Where(r => r.IsActive).Sum(r => r.MaxGuests);
+            var activePlans = p.RatePlans.Count(r => r.IsActive);
+            var progress = Math.Clamp((int)Math.Round(Math.Min(p.WizardStep, 14) / 14.0 * 100), 5, 100);
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100">
+                    @if (!string.IsNullOrWhiteSpace(cover))
+                    {
+                        <img src="@cover" class="card-img-top" style="height:170px;object-fit:cover;" alt="@p.Name"/>
+                    }
+                    else
+                    {
+                        <div class="card-img-top d-flex align-items-center justify-content-center"
+                             style="height:170px;background:linear-gradient(135deg,#dfe9e3,#cfdcd4);font-size:2.4rem;">🏡</div>
+                    }
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <h5 class="card-title mb-1">@(string.IsNullOrWhiteSpace(p.Name) ? "(névtelen szállás)" : p.Name)</h5>
+                            @if (p.WizardCompleted && p.IsActive)
+                            {
+                                <span class="badge text-bg-success">Élő</span>
+                            }
+                            else if (p.WizardCompleted)
+                            {
+                                <span class="badge text-bg-secondary">Inaktív</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-warning">Kitöltés alatt</span>
+                            }
+                        </div>
+                        <div class="text-secondary small mb-2">
+                            @Labels.Of(p.Type)
+                            @if (!string.IsNullOrWhiteSpace(p.City))
+                            {
+                                <text> · @p.City</text>
+                            }
+                        </div>
+                        <div class="small text-secondary mb-2">
+                            👥 @capacity fő
+                            @if (p.Type is ApartmentType.Vendeghaz or ApartmentType.Panzio)
+                            {
+                                <text> · 🚪 @p.Rooms.Count(r => r.IsActive) szoba</text>
+                            }
+                            · 💰 @activePlans aktív árszabály
+                        </div>
+                        @if (!p.WizardCompleted)
+                        {
+                            <div class="progress mb-2" style="height:6px;">
+                                <div class="progress-bar bg-success" style="width:@(progress)%"></div>
+                            </div>
+                            <div class="small text-secondary mb-2">A varázsló @Math.Min(p.WizardStep, 14)/14 lépésénél jársz</div>
+                        }
+                        else if (activePlans == 0)
+                        {
+                            <div class="alert alert-warning py-1 px-2 small mb-2">⚠️ Nincs aktív árszabály — a szállás nem foglalható.</div>
+                        }
+                        <form asp-action="SaveSlug" asp-route-id="@p.Id" method="post" class="d-flex align-items-center gap-1 mt-2">
+                            @Html.AntiForgeryToken()
+                            <span class="small text-secondary text-truncate" style="max-width:90px;" title="@siteBase/@(partnerSlug ?? "…")/">
+                                🔗 @(partnerSlug ?? "…")/
+                            </span>
+                            <input type="text" name="slug" value="@p.Slug" placeholder="egyedi azonosító"
+                                   maxlength="60" class="form-control form-control-sm" style="min-width:0;" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary">Mentés</button>
+                        </form>
+                    </div>
+                    <div class="card-footer bg-white d-flex gap-2">
+                        <a asp-action="Wizard" asp-route-id="@p.Id" class="btn btn-sm btn-primary flex-grow-1">
+                            @(p.WizardCompleted ? "Szerkesztés" : "Folytatás")
+                        </a>
+                        <form asp-action="Delete" asp-route-id="@p.Id" method="post"
+                              onsubmit="return confirm('Biztosan törlöd: @p.Name? A művelet nem vonható vissza.');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Törlés</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

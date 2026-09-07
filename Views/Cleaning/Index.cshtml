@@ -1,0 +1,194 @@
+@using foglalas.Models
+@model CleaningPageVm
+@{
+    ViewData["Title"] = "Takarítás";
+
+    string TimingText(CleaningUnitVm u)
+    {
+        var anchor = u.Timing == CleaningTiming.AfterCheckOut ? "a vendég távozása után" : "a vendég érkezése előtt";
+        var offset = u.OffsetMinutes == 0
+            ? ""
+            : u.Timing == CleaningTiming.AfterCheckOut
+                ? $", {u.OffsetMinutes} perccel a check-out után kezdve"
+                : $", {u.OffsetMinutes} perccel a check-in elé húzva";
+        return $"{u.CleaningMinutes} perc {anchor}{offset}";
+    }
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Takarítás</h1>
+        <div class="sub">
+            Minden foglalható egységedhez tartozik egy titkos link, amit továbbküldhetsz a takarítódnak.
+            Azon csak a takarítási időpontokat látja — vendégnevet, elérhetőséget, árat nem.
+        </div>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title mb-2">Hogyan működik?</h5>
+        <div class="row g-3 small">
+            <div class="col-md-4">
+                <b>1. Beállítod, mikor legyen takarítás</b>
+                <div class="text-secondary">
+                    A szálláshely varázslójának <b>🧹 Takarítás</b> lépésében adod meg, hogy a takarítás a vendég
+                    <em>érkezése előtt</em> vagy a <em>távozása után</em> essen, mennyi ideig tartson, mennyivel
+                    csússzon el a check-in / check-out időponttól, és ki a takarító. A szálláshely minden
+                    egységére ez érvényes — egységenként csak a takarítás hossza bírálható felül a Szobák oldalon.
+                </div>
+            </div>
+            <div class="col-md-4">
+                <b>2. Elküldöd a linket a takarítónak</b>
+                <div class="text-secondary">
+                    A lenti linket bemásolod egy üzenetbe (vagy a „Küldés emailben” gombbal átadod).
+                    Nem kell hozzá fiók és jelszó — a takarító a telefonján megnyitja, és látja a beosztását.
+                </div>
+            </div>
+            <div class="col-md-4">
+                <b>3. Emlékeztetőt is kap</b>
+                <div class="text-secondary">
+                    A takarítás kezdete előtt (alapból 2 órával) automatikusan emailt küldünk a
+                    varázslóban megadott takarító-címre, benne ugyanezzel a naptár-linkkel.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!Model.Units.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">🧹</div>
+        <div class="ttl">Még nincs foglalható egységed</div>
+        <p>Vedd fel a szálláshelyedet és a szobáidat — utána itt azonnal megjelenik hozzájuk a takarítói link.</p>
+        <a asp-controller="Properties" asp-action="Index" class="btn btn-primary mt-2">Szálláshelyek</a>
+    </div>
+}
+else
+{
+    @if (Model.WithoutEmail > 0)
+    {
+        <div class="alert alert-info">
+            @Model.WithoutEmail egységnél nincs takarító e-mail cím megadva — oda emlékeztető nem megy ki.
+            A címet a szálláshely varázslójának Takarítás lépésében tudod megadni; a linket természetesen
+            így is továbbküldheted kézzel.
+        </div>
+    }
+
+    @foreach (var propertyGroup in Model.Units.GroupBy(u => u.PropertyName))
+    {
+        <h2 class="h5 mt-4 mb-2">🏢 @propertyGroup.Key</h2>
+
+        foreach (var unit in propertyGroup)
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <h5 class="card-title mb-0">
+                            🛏️ @unit.UnitName
+                            @if (!unit.IsActive)
+                            {
+                                <span class="badge text-bg-secondary">inaktív</span>
+                            }
+                        </h5>
+                        @if (unit.NextTask is CleaningTask next)
+                        {
+                            <span class="badge text-bg-success">
+                                Következő: @next.Start.ToString("MM. dd.") @next.TimeRange
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-light text-secondary">nincs közelgő takarítás</span>
+                        }
+                    </div>
+
+                    <label class="form-label small mb-1">A takarító linkje — ezt küldd tovább neki</label>
+                    <div class="input-group input-group-sm mb-1">
+                        <input type="text" class="form-control" readonly value="@unit.BoardUrl"
+                               id="clean-url-@unit.ApartmentId" onclick="this.select()"/>
+                        <button type="button" class="btn btn-outline-secondary" data-copy="#clean-url-@unit.ApartmentId">Másolás</button>
+                        @if (!string.IsNullOrWhiteSpace(unit.CleanerEmail))
+                        {
+                            var subject = Uri.EscapeDataString($"Takarítási naptár – {unit.UnitName}");
+                            var body = Uri.EscapeDataString(
+                                $"Szia!\n\nEzen a linken bármikor megnézheted, mikor kell takarítanod a(z) {unit.UnitName} szálláson:\n{unit.BoardUrl}\n\nBejelentkezni nem kell, elég megnyitni.\n");
+                            <a class="btn btn-outline-primary"
+                               href="mailto:@unit.CleanerEmail?subject=@subject&body=@body">Küldés emailben</a>
+                        }
+                    </div>
+                    <div class="small text-secondary mb-3">
+                        A link kitalálhatatlan, és bejelentkezés nélkül nyílik. Ha rossz kézbe került,
+                        generálj újat — a régi azonnal érvénytelen lesz.
+                    </div>
+
+                    <div class="row g-3 small">
+                        <div class="col-md-4">
+                            <div class="text-secondary">Takarítási idősáv</div>
+                            <div>🧹 @TimingText(unit)</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="text-secondary">Emlékeztető email</div>
+                            <div>
+                                @if (string.IsNullOrWhiteSpace(unit.CleanerEmail))
+                                {
+                                    <span class="text-warning-emphasis">nincs takarító e-mail cím</span>
+                                }
+                                else if (unit.NotifyMinutesBefore <= 0)
+                                {
+                                    <span class="text-secondary">kikapcsolva</span>
+                                }
+                                else
+                                {
+                                    <text>@unit.NotifyMinutesBefore perccel előtte → @unit.CleanerEmail</text>
+                                }
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="text-secondary">Takarító</div>
+                            <div>
+                                @if (string.IsNullOrWhiteSpace(unit.CleanerName) && string.IsNullOrWhiteSpace(unit.CleanerPhone))
+                                {
+                                    <span class="text-secondary">nincs megadva</span>
+                                }
+                                else
+                                {
+                                    <text>@unit.CleanerName @(string.IsNullOrWhiteSpace(unit.CleanerPhone) ? "" : $"· {unit.CleanerPhone}")</text>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <a class="btn btn-sm btn-outline-secondary" href="@unit.BoardUrl" target="_blank" rel="noopener">
+                            Megnyitás (amit a takarító lát)
+                        </a>
+                        @if (unit.PropertyId is int propertyId)
+                        {
+                            <a class="btn btn-sm btn-outline-secondary"
+                               asp-controller="Properties" asp-action="Wizard" asp-route-id="@propertyId" asp-route-step="cleaning">
+                                Takarítás beállítása – @unit.PropertyName
+                            </a>
+                        }
+                        <form asp-action="RegenerateToken" method="post" class="d-inline"
+                              onsubmit="return confirm('Biztosan új linket generálsz? A takarítónak korábban kiküldött link ezután nem fog működni.');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="apartmentId" value="@unit.ApartmentId"/>
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Új link generálása</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+}

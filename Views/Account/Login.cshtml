@@ -1,0 +1,70 @@
+@model LoginViewModel
+@{
+    ViewData["Title"] = "Belépés";
+}
+
+<div class="ld-auth">
+    <div class="ld-auth-side">
+        <h2>Üdv újra! 👋</h2>
+        <p>Lépj be, és folytasd ott, ahol abbahagytad — a foglalásaid, a naptárad és a weboldalad már várnak.</p>
+        <ul>
+            <li><span class="i">📅</span> Nézd meg, érkezett-e új foglalás</li>
+            <li><span class="i">💰</span> Hangold az áraidat akár napra pontosan</li>
+            <li><span class="i">🎨</span> Csinosítsd a weboldalad pár kattintással</li>
+        </ul>
+    </div>
+    <div class="ld-auth-form">
+        <div class="ld-auth-card">
+            <div class="card-inner">
+                <h1>Belépés</h1>
+                <div class="sub">Add meg a partner-fiókod adatait.</div>
+
+                @if (TempData["ExternalLoginError"] is string externalError)
+                {
+                    <div class="alert alert-danger py-2 px-3 small">@externalError</div>
+                }
+
+                @if (TempData["AccountDeleted"] is string deleted)
+                {
+                    <div class="alert alert-info py-2 px-3 small">@deleted</div>
+                }
+
+                <partial name="_GoogleButton" model="@(ViewData["ReturnUrl"] as string)" />
+
+                <form asp-controller="Account" asp-action="Login" method="post" asp-route-returnUrl="@ViewData["ReturnUrl"]">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-2"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Email" class="form-label"></label>
+                        <input asp-for="Email" class="form-control" autocomplete="username" />
+                        <span asp-validation-for="Email" class="text-danger"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Password" class="form-label"></label>
+                        <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                        <span asp-validation-for="Password" class="text-danger"></span>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input asp-for="RememberMe" class="form-check-input" />
+                        <label asp-for="RememberMe" class="form-check-label"></label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">Belépés →</button>
+                </form>
+
+                <p class="alt">
+                    Még nincs fiókod? <a asp-controller="Account" asp-action="Register">Regisztrálj ingyen</a>
+                </p>
+                <p class="alt-note">
+                    Ha Google-fiókkal hoztad létre a fiókod, a fenti gombbal lépj be — ahhoz nem tartozik jelszó.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,96 @@
+@model Workspace
+@{
+    ViewData["Title"] = "Beállítások";
+    var criteria = (List<ReviewCriterion>)ViewBag.Criteria;
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Beállítások</h1>
+        <div class="sub">Vendégértékelések és a foglalási emailek testreszabása.</div>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <form asp-action="SaveGeneral" method="post">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Értékelési felület</div>
+                <div class="card-body">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="reviewsEnabled" value="true" id="reviewsEnabled"
+                               checked="@Model.ReviewsEnabled" />
+                        <label class="form-check-label" for="reviewsEnabled">
+                            Értékelések engedélyezése a publikus oldalon
+                        </label>
+                    </div>
+                    <div class="form-text">Ha ki van kapcsolva, a vendégek nem látnak és nem adhatnak értékelést.</div>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary mb-4">Mentés</button>
+        </form>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header fw-semibold">Értékelési szempontok <span class="text-muted fw-normal small">— ezekre pontoznak a vendégek 1–10-ig</span></div>
+            <div class="card-body">
+                <form asp-action="AddCriterion" method="post" class="d-flex gap-2 mb-3">
+                    <input name="name" class="form-control" placeholder="pl. Személyzet, Felszereltség, Tisztaság" required />
+                    <button type="submit" class="btn btn-outline-primary">Felvétel</button>
+                </form>
+
+                @if (!criteria.Any())
+                {
+                    <div class="text-muted small">Még nincs szempont. Amíg nincs, a publikus oldalon nem jelenik meg értékelő blokk.</div>
+                }
+                else
+                {
+                    <ul class="list-group">
+                        @foreach (var c in criteria)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span>
+                                    @c.Name
+                                    @if (!c.IsActive)
+                                    {
+                                        <span class="badge bg-secondary">inaktív</span>
+                                    }
+                                </span>
+                                <span class="d-flex gap-2">
+                                    @if (!c.IsActive)
+                                    {
+                                        <form asp-action="ActivateCriterion" asp-route-id="@c.Id" method="post">
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Aktiválás</button>
+                                        </form>
+                                    }
+                                    <form asp-action="DeleteCriterion" asp-route-id="@c.Id" method="post">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Törlés</button>
+                                    </form>
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header fw-semibold">Email sablonok</div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">A foglalási emailek (visszaigazolás, jóváhagyás, elutasítás) szövegét itt szabhatod testre.</p>
+                <a asp-action="Emails" class="btn btn-outline-primary">Email sablonok szerkesztése</a>
+            </div>
+        </div>
+    </div>
+</div>

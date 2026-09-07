@@ -1,0 +1,75 @@
+@model List<HostUnit>
+@{
+    ViewData["Title"] = "Vendéglátó egységek";
+    var usage = (Dictionary<int, int>)ViewBag.Usage;
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Vendéglátó egységek</h1>
+        <div class="sub">A hivatalos (jogi / NTAK) adatok — vedd fel előre, és a szálláshely-varázslóban már csak ki kell választanod. Egy egységet több szálláshelyhez is rendelhetsz.</div>
+    </div>
+    <div class="actions">
+        <a asp-action="Edit" class="btn btn-primary">+ Új vendéglátó egység</a>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+
+@if (!Model.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">🏛️</div>
+        <div class="ttl">Még nincs vendéglátó egységed</div>
+        <p>Add meg a hivatalos nevet, adószámot és az NTAK adatokat — a szálláshely létrehozásakor ezt már csak ki kell választani.</p>
+        <a asp-action="Edit" class="btn btn-primary mt-2">+ Új vendéglátó egység</a>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var h in Model)
+        {
+            var inUse = usage.TryGetValue(h.Id, out var c) ? c : 0;
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <h5 class="card-title mb-1">🏛️ @h.OfficialName</h5>
+                            @if (h.NtakReady)
+                            {
+                                <span class="badge text-bg-success">NTAK-kész</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-warning">Hiányos NTAK</span>
+                            }
+                        </div>
+                        <div class="small text-secondary mb-2">
+                            Adószám: @(string.IsNullOrWhiteSpace(h.TaxNumber) ? "—" : h.TaxNumber)<br/>
+                            NTAK: @(string.IsNullOrWhiteSpace(h.NtakRegNumber) ? "—" : h.NtakRegNumber)
+                            @if (!string.IsNullOrWhiteSpace(h.NtakAccommodationType))
+                            {
+                                <text> · @h.NtakAccommodationType</text>
+                            }
+                        </div>
+                        <div class="small text-secondary">
+                            @(inUse > 0 ? $"🏢 {inUse} szálláshely használja" : "Még nincs szálláshelyhez rendelve")
+                        </div>
+                    </div>
+                    <div class="card-footer bg-white d-flex gap-2">
+                        <a asp-action="Edit" asp-route-id="@h.Id" class="btn btn-sm btn-primary flex-grow-1">Szerkesztés</a>
+                        <form asp-action="Delete" asp-route-id="@h.Id" method="post"
+                              onsubmit="return confirm('Biztosan törlöd: @h.OfficialName?');">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm btn-outline-danger" @(inUse > 0 ? "disabled" : "")>Törlés</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

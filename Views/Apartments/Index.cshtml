@@ -1,0 +1,101 @@
+@using foglalas.Services
+@model List<Apartment>
+@{
+    ViewData["Title"] = "Szobák";
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Szobák</h1>
+        <div class="sub">A szobás szálláshelyekhez tartozó foglalható szobák kezelése: képek, ágyak, felszereltség és árak.</div>
+    </div>
+    <div class="actions">
+        <a asp-controller="Properties" asp-action="Wizard" class="btn btn-outline-primary">+ Szobás szálláshely felvétele</a>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@if (!Model.Any())
+{
+    <a asp-controller="Properties" asp-action="Wizard" class="adm-add-card mb-4">
+        <span class="adm-add-card-plus">+</span>
+        <span>Új szobás szálláshely</span>
+    </a>
+    <div class="adm-empty">
+        <div class="ico">🛏️</div>
+        <div class="ttl">Még nincs felvett szobád</div>
+        <p>Először hozz létre egy szobás szálláshelyet, utána azon belül tetszőleges számú szobát vehetsz fel.</p>
+        <a asp-controller="Properties" asp-action="Wizard" class="btn btn-primary mt-2">+ Szobás szálláshely felvétele</a>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-md-6 col-lg-4">
+            <a asp-controller="Properties" asp-action="Wizard" class="adm-add-card" title="Új szobás szálláshely felvétele">
+                <span class="adm-add-card-plus">+</span>
+                <span>Új szobás szálláshely</span>
+            </a>
+        </div>
+        @foreach (var a in Model)
+        {
+            var photo = a.Photos.FirstOrDefault()?.Url;
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100">
+                    @if (!string.IsNullOrWhiteSpace(photo))
+                    {
+                        <img src="@photo" class="card-img-top" alt="@a.Name" style="height:180px;object-fit:cover;">
+                    }
+                    else
+                    {
+                        <div class="card-img-top d-flex align-items-center justify-content-center bg-light text-muted" style="height:180px;">Nincs kép</div>
+                    }
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <h2 class="h5 card-title mb-1">@a.Name</h2>
+                            @if (a.IsActive)
+                            {
+                                <span class="badge bg-success">Aktív</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inaktív</span>
+                            }
+                        </div>
+                        <div class="text-muted small mb-2">
+                            @Labels.Of(a.Type)
+                            · @a.MaxGuests fő · @a.UnitCount db
+                        </div>
+                        <div class="small mb-2">📍 @a.Zip @a.City, @a.Street</div>
+                        <div class="small text-muted">
+                            Árszabály: @(a.PriceRule?.Name ?? "—") · Naptár: @(a.AvailabilityRule?.Name ?? "—")
+                        </div>
+                        @if (a.PriceRule is null)
+                        {
+                            <div class="alert alert-warning py-1 px-2 small mt-2 mb-0">
+                                ⚠️ Nincs árszabály hozzárendelve — enélkül a szállás <strong>nem foglalható</strong>.
+                                <a asp-action="Edit" asp-route-id="@a.Id">Beállítom →</a>
+                            </div>
+                        }
+                    </div>
+                    <div class="card-footer bg-white d-flex gap-2">
+                        <a asp-action="Edit" asp-route-id="@a.Id" class="btn btn-sm btn-outline-primary">Szerkesztés</a>
+                        <a asp-controller="Calendar" asp-action="Index" asp-route-apartmentId="@a.Id" class="btn btn-sm btn-outline-secondary">Naptár</a>
+                        <form asp-action="Delete" asp-route-id="@a.Id" method="post" class="ms-auto"
+                              onsubmit="return confirm('Biztosan törlöd ezt az apartmant? A foglalásai is törlődnek!');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Törlés</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

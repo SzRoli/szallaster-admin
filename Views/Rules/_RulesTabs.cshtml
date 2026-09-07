@@ -1,0 +1,6 @@
+@{
+    var active = (string?)ViewData["RulesTab"] ?? "prices";
+}
+<div class="adm-tabs mb-4">
+    <a class="@(active == "availability" ? "active" : "")" asp-controller="Rules" asp-action="Availability">📅 Naptár-szabályok</a>
+</div>

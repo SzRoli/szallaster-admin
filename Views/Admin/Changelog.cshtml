@@ -1,0 +1,68 @@
+@using foglalas.Services
+@model List<ReleaseNote>
+@{
+    ViewData["Title"] = "Verziókövetés";
+
+    string KindLabel(ChangeKind k) => k switch
+    {
+        ChangeKind.Added => "Új",
+        ChangeKind.Changed => "Módosítás",
+        ChangeKind.Fixed => "Javítás",
+        ChangeKind.Security => "Biztonság",
+        _ => k.ToString()
+    };
+    string KindClass(ChangeKind k) => k switch
+    {
+        ChangeKind.Added => "bg-success",
+        ChangeKind.Changed => "bg-primary",
+        ChangeKind.Fixed => "bg-warning text-dark",
+        ChangeKind.Security => "bg-danger",
+        _ => "bg-secondary"
+    };
+}
+
+<div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h1 class="h3 mb-1">Verziókövetés</h1>
+        <div class="text-muted">Pontosan mikor milyen fejlesztés történt.</div>
+    </div>
+    <span class="badge bg-dark fs-6">Aktuális: v@(ViewData["CurrentVersion"])</span>
+</div>
+
+<div class="changelog">
+    @foreach (var rel in Model)
+    {
+        <div class="cl-item">
+            <div class="cl-marker"></div>
+            <div class="cl-card card shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <h2 class="h5 mb-0">
+                            <span class="badge bg-dark me-2">v@(rel.Version)</span>
+                            @rel.Title
+                        </h2>
+                        <span class="text-muted">@rel.Date.ToString("yyyy. MM. dd.")</span>
+                    </div>
+                    <ul class="list-unstyled mb-0">
+                        @foreach (var ch in rel.Changes)
+                        {
+                            <li class="mb-1 d-flex align-items-start gap-2">
+                                <span class="badge @KindClass(ch.Kind)" style="min-width:78px;">@KindLabel(ch.Kind)</span>
+                                <span>@ch.Text</span>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .changelog { position: relative; margin-left: 10px; padding-left: 26px; }
+    .changelog::before { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 2px; background: #dee2e6; }
+    .cl-item { position: relative; margin-bottom: 22px; }
+    .cl-marker { position: absolute; left: -26px; top: 20px; width: 12px; height: 12px; border-radius: 50%;
+                 background: #212529; border: 2px solid #fff; box-shadow: 0 0 0 2px #dee2e6; }
+    .cl-item:first-child .cl-marker { background: #198754; box-shadow: 0 0 0 2px #198754; }
+</style>

@@ -1,0 +1,131 @@
+:root {
+    --ed-bg: #1f2430;
+    --ed-panel: #f4f5f7;
+    --ed-border: #dfe1e6;
+    --ed-accent: #2f6fed;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--ed-bg); }
+
+/* Felső sáv */
+.ed-topbar {
+    height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; background: #171b24; color: #fff; gap: 12px;
+}
+.ed-topbar-left, .ed-topbar-right { display: flex; align-items: center; gap: 10px; }
+.ed-title { font-weight: 600; opacity: .9; }
+.ed-save-status { font-size: 13px; opacity: .8; min-width: 90px; text-align: right; }
+
+/* Fő elrendezés */
+.ed-main { flex: 1; display: flex; min-height: 0; }
+
+/* Bal panel */
+.ed-panel {
+    width: 380px; flex: none; background: var(--ed-panel); border-right: 1px solid var(--ed-border);
+    overflow-y: auto; padding: 8px;
+}
+
+.ed-group { border: 1px solid var(--ed-border); border-radius: 8px; margin-bottom: 8px; background: #fff; overflow: hidden; }
+.ed-group > summary {
+    cursor: pointer; padding: 11px 12px; font-weight: 600; font-size: 14px; list-style: none;
+    display: flex; align-items: center; justify-content: space-between; user-select: none;
+}
+.ed-group > summary::-webkit-details-marker { display: none; }
+.ed-group > summary::after { content: "▸"; opacity: .5; transition: transform .15s; }
+.ed-group[open] > summary::after { transform: rotate(90deg); }
+.ed-group-body { padding: 4px 12px 12px; }
+
+.ed-field { margin-bottom: 10px; }
+.ed-field > label { display: block; font-size: 12px; color: #5a6472; margin-bottom: 3px; font-weight: 500; }
+.ed-field input[type=text], .ed-field input[type=url], .ed-field textarea, .ed-field select {
+    width: 100%; padding: 7px 9px; border: 1px solid var(--ed-border); border-radius: 6px; font-size: 13px; font-family: inherit;
+}
+.ed-field textarea { min-height: 74px; resize: vertical; }
+.ed-row { display: flex; gap: 8px; }
+.ed-row > * { flex: 1; }
+.ed-inline { display: flex; align-items: center; gap: 8px; }
+.ed-inline input[type=color] { width: 38px; height: 30px; padding: 0; border: 1px solid var(--ed-border); border-radius: 6px; }
+.ed-inline input[type=range] { flex: 1; }
+
+.ed-check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 10px; }
+.ed-check input { width: 16px; height: 16px; }
+
+/* Ismételt elemek (menü, gombok, képek, szekciók) */
+.ed-item { border: 1px solid var(--ed-border); border-radius: 7px; padding: 9px; margin-bottom: 8px; background: #fbfcfd; }
+.ed-item-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; gap: 6px; }
+.ed-item-title { font-size: 12px; font-weight: 600; color: #333; }
+.ed-item-actions { display: flex; gap: 4px; }
+.ed-btn-mini { border: 1px solid var(--ed-border); background: #fff; border-radius: 5px; width: 26px; height: 26px;
+    cursor: pointer; font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.ed-btn-mini:hover { background: #eef1f6; }
+.ed-btn-mini.danger:hover { background: #fde8e8; border-color: #f1a9a9; }
+.ed-add { width: 100%; padding: 8px; border: 1px dashed #b7c0cc; background: #fff; border-radius: 7px; cursor: pointer;
+    font-size: 13px; color: #3a4757; }
+.ed-add:hover { background: #eef3fe; border-color: var(--ed-accent); color: var(--ed-accent); }
+
+.ed-section-type { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #8792a2; }
+
+/* Widget-paletta és kész sablonok */
+.ed-hint { font-size: 12px; color: #5a6472; margin: 8px 0 6px; }
+.ed-hint-site { background: #eef4ff; color: #2f5fb8; border: 1px solid #d3e2fb; border-radius: 6px;
+    padding: 6px 9px; margin: 0 0 10px; }
+.ed-palette { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ed-chip {
+    border: 1px solid var(--ed-border); background: #fff; border-radius: 999px; padding: 6px 11px;
+    font-size: 12px; cursor: grab; user-select: none; transition: box-shadow .12s, border-color .12s;
+}
+.ed-chip:hover { border-color: var(--ed-accent); box-shadow: 0 2px 8px rgba(47,111,237,.18); }
+.ed-chip:active { cursor: grabbing; }
+.ed-chip-tpl { border-color: #d9b64a; background: #fffaf0; }
+.ed-chip-tpl:hover { border-color: #c8a24b; box-shadow: 0 2px 8px rgba(200,162,75,.28); }
+
+.ed-seclist { min-height: 40px; border-radius: 8px; }
+.ed-seclist.drop-active { outline: 2px dashed var(--ed-accent); outline-offset: 3px; }
+.ed-sec-card.drop-before { box-shadow: 0 -3px 0 0 var(--ed-accent); }
+.ed-sec-card.drop-after { box-shadow: 0 3px 0 0 var(--ed-accent); }
+.ed-sec-card.dragging { opacity: .5; }
+.ed-sec-card.flash { animation: ed-flash 1.4s; }
+@keyframes ed-flash { 0%, 60% { background: #fff3cd; } 100% { background: #fbfcfd; } }
+.ed-drag-handle { cursor: grab; margin-right: 6px; color: #8792a2; }
+.ed-empty { padding: 18px; text-align: center; color: #8792a2; font-size: 13px; border: 1px dashed #b7c0cc; border-radius: 8px; }
+.ed-clear { width: 100%; margin-top: 8px; padding: 7px; border: 1px solid var(--ed-border); background: #fff; border-radius: 7px;
+    cursor: pointer; font-size: 12px; color: #a33; }
+.ed-clear:hover { background: #fde8e8; border-color: #f1a9a9; }
+
+/* Rich text mező */
+.ed-rte { border: 1px solid var(--ed-border); border-radius: 6px; background: #fff; overflow: hidden; }
+.ed-rte-bar { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--ed-border); padding: 4px; background: #f7f8fa; }
+.ed-rte-btn { border: none; background: transparent; border-radius: 4px; padding: 4px 7px; font-size: 12px; cursor: pointer; }
+.ed-rte-btn:hover { background: #e8ecf3; }
+.ed-rte-sep { width: 1px; align-self: stretch; margin: 2px 3px; background: var(--ed-border); }
+.ed-rte-sel { border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 3px 4px; font-size: 12px;
+    color: #3c4552; cursor: pointer; max-width: 92px; }
+.ed-rte-sel:hover { background: #e8ecf3; }
+.ed-rte-color { display: inline-flex; align-items: center; gap: 2px; border-radius: 4px; padding: 4px 5px; font-size: 12px;
+    cursor: pointer; position: relative; }
+.ed-rte-color:hover { background: #e8ecf3; }
+.ed-rte-color input[type="color"] { width: 16px; height: 16px; padding: 0; border: none; background: none; cursor: pointer; }
+.ed-rte-area { min-height: 90px; max-height: 260px; overflow-y: auto; padding: 8px 10px; font-size: 13px; outline: none; }
+
+/* Kép mező */
+.ed-img-field { display: flex; gap: 8px; align-items: flex-start; }
+.ed-img-thumb { width: 56px; height: 56px; flex: none; border-radius: 6px; border: 1px solid var(--ed-border);
+    background-size: cover; background-position: center; background-color: #eef1f6; }
+.ed-img-thumb.empty::after { content: "🖼"; display: flex; align-items: center; justify-content: center; height: 100%; opacity: .4; }
+
+/* Link-választó (saját oldalak / külső URL) */
+.ed-linkpick select { width: 100%; padding: 6px 8px; border: 1px solid var(--ed-border); border-radius: 6px;
+    font-size: 12px; margin-bottom: 4px; background: #fff; }
+.ed-linkpick input { width: 100%; padding: 7px 9px; border: 1px solid var(--ed-border); border-radius: 6px; font-size: 13px; }
+
+/* Jobb oldali előnézet */
+.ed-preview { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #2b303b; }
+.ed-preview-bar { height: 40px; flex: none; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 14px; color: #cdd3dd; font-size: 13px; }
+.ed-viewport-toggle button { background: transparent; border: 1px solid #444b59; color: #cdd3dd; border-radius: 5px;
+    padding: 3px 10px; cursor: pointer; font-size: 12px; margin-left: 4px; }
+.ed-viewport-toggle button.active { background: var(--ed-accent); border-color: var(--ed-accent); color: #fff; }
+.ed-preview-stage { flex: 1; display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 14px; }
+#previewFrame { width: 100%; height: 100%; background: #fff; border: 0; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }

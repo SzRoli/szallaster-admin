@@ -1,0 +1,63 @@
+@using foglalas.Services
+@inject foglalas.Services.PageHtmlBuilder SiteBuilder
+@{
+    // A partner publikált oldalának témája/menüje/lábléce — a foglalási felület
+    // ugyanúgy néz ki, mint a partner weboldala, és a menüből lehet navigálni.
+    var site = ViewData["SiteContent"] as SiteContent;
+}
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Playfair+Display:wght@400;500;600;700&family=EB+Garamond:wght@400;500;600&family=Marcellus&family=Jost:wght@300;400;500&family=Poppins:wght@300;400;500&family=Mulish:wght@300;400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/public.css" asp-append-version="true" />
+    @if (site is not null)
+    {
+        <style>@Html.Raw(SiteBuilder.ThemeCssVars(site))</style>
+    }
+</head>
+<body class="public-site">
+@if (site is not null)
+{
+    @Html.Raw(SiteBuilder.RenderHeader(site))
+}
+else
+{
+    <nav class="navbar navbar-expand-sm mb-4 pub-fallback-nav">
+        <div class="container">
+            <a class="navbar-brand" href="@Slugs.BookingUrl((int)ViewData["PartnerId"]!, (string?)ViewData["PartnerSlug"])">@ViewData["PartnerName"]</a>
+            <span class="text-muted small">Online foglalás</span>
+        </div>
+    </nav>
+}
+<div class="container pub-main pb-5">
+    @if (TempData["Message"] is string msg)
+    {
+        <div class="alert alert-success mt-3">@msg</div>
+    }
+    @if (TempData["Error"] is string err)
+    {
+        <div class="alert alert-danger mt-3">@err</div>
+    }
+    @RenderBody()
+</div>
+@if (site is not null)
+{
+    @Html.Raw(SiteBuilder.RenderFooter(site))
+}
+else
+{
+    <footer class="text-center text-muted small pb-4">
+        Foglalási rendszer · @DateTime.Now.Year
+    </footer>
+}
+<script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+<script src="~/js/public.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

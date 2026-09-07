@@ -1,0 +1,574 @@
+@using System.Text.Json
+@using foglalas.Services
+@model CalendarVm
+@{
+    ViewData["Title"] = "Naptár";
+    string[] honapok = { "", "Január", "Február", "Március", "Április", "Május", "Június", "Július", "Augusztus", "Szeptember", "Október", "November", "December" };
+    string[] napok = { "vasárnap", "hétfő", "kedd", "szerda", "csütörtök", "péntek", "szombat" };
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var currency = Model.Selected?.Property?.Currency ?? Currency.HUF;
+    var prev = new DateOnly(Model.Year, Model.Month, 1).AddMonths(-1);
+    var next = new DateOnly(Model.Year, Model.Month, 1).AddMonths(1);
+    var today = DateOnly.FromDateTime(DateTime.Today);
+
+    string StatusOf(CalendarVm.DayCell c) =>
+        c.Block != null ? "blocked"
+        : c.Booking?.Status == BookingStatus.Confirmed ? "booked"
+        : c.Booking?.Status == BookingStatus.Pending ? "pending"
+        : !c.Open ? "closed"
+        : "free";
+
+    string? CleaningOf(CalendarVm.DayCell c) =>
+        c.Cleanings.Any() ? string.Join(", ", c.Cleanings.Select(t => t.TimeRange)) : null;
+
+    // A takarítás az érkezés elé vagy a távozás utánra eshet — a nap-panel felirata ehhez igazodik.
+    string CleaningTitleOf(CalendarVm.DayCell c) =>
+        c.Cleanings.Any(t => t.Timing == CleaningTiming.AfterCheckOut) ? "Távozás után" : "Érkezés előtt";
+
+    // A napok adatai a kattintható panelhez (JSON-ként kerül az oldalra).
+    var dayData = Model.Days.Select(c => new
+    {
+        date = c.Date.ToString("yyyy-MM-dd"),
+        label = $"{c.Date.Year}. {honapok[c.Date.Month].ToLower()} {c.Date.Day}., {napok[(int)c.Date.DayOfWeek]}",
+        inMonth = c.InMonth,
+        past = c.Date < today,
+        status = StatusOf(c),
+        price = c.Price,
+        ovr = c.HasOverride,
+        cleaning = CleaningOf(c),
+        cleaningTitle = CleaningTitleOf(c),
+        booking = c.Booking == null ? null : new
+        {
+            id = c.Booking.Id,
+            name = $"{c.Booking.LastName} {c.Booking.FirstName}",
+            email = c.Booking.Email,
+            phone = c.Booking.Phone,
+            address = $"{c.Booking.Country}, {c.Booking.Zip} {c.Booking.City}, {c.Booking.Address}",
+            period = $"{c.Booking.StartDate:yyyy.MM.dd.} – {c.Booking.EndDate:yyyy.MM.dd.}",
+            nights = c.Booking.EndDate.DayNumber - c.Booking.StartDate.DayNumber,
+            guests = $"{c.Booking.Adults} felnőtt + {c.Booking.Children} gyerek",
+            total = Labels.FormatMoney(c.Booking.TotalPrice, currency),
+            tax = c.Booking.TouristTaxAmount > 0 ? Labels.FormatMoney(c.Booking.TouristTaxAmount, currency) : null,
+            grand = c.Booking.TouristTaxAmount > 0 ? Labels.FormatMoney(c.Booking.TotalPrice + c.Booking.TouristTaxAmount, currency) : null,
+            source = Labels.Of(c.Booking.Source),
+            arrival = c.Booking.ArrivalWindow,
+            note = c.Booking.Note,
+            pending = c.Booking.Status == BookingStatus.Pending
+        },
+        block = c.Block == null ? null : new
+        {
+            id = c.Block.Id,
+            note = c.Block.Note,
+            external = c.Block.IsExternal,
+            period = $"{c.Block.StartDate:yyyy.MM.dd.} – {c.Block.EndDate.AddDays(-1):yyyy.MM.dd.}"
+        }
+    });
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Naptár</h1>
+        <div class="sub">Kattints bármelyik napra: foglalásnál látod a részleteket, szabad napnál egyedi árat adhatsz vagy zárolhatod a napot.</div>
+    </div>
+</div>
+
+@if (TempData["Message"] is string msg)
+{
+    <div class="alert alert-success">@msg</div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger">@err</div>
+}
+
+@* ---- Jóváhagyásra váró foglalások (minden apartman) ---- *@
+@if (Model.PendingBookings.Any())
+{
+    <div class="card border-warning mb-4">
+        <div class="card-header bg-warning-subtle fw-semibold">⏳ Jóváhagyásra váró foglalások (@Model.PendingBookings.Count)</div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Apartman</th><th>Időszak</th><th>Vendég</th><th>Létszám</th><th>Ár</th><th class="text-end">Művelet</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var b in Model.PendingBookings)
+                        {
+                            <tr>
+                                <td>@b.Apartment?.Name</td>
+                                <td>@b.StartDate.ToString("MM.dd.") – @b.EndDate.ToString("MM.dd.")</td>
+                                <td>
+                                    @b.LastName @b.FirstName<br />
+                                    <a class="small" data-bs-toggle="collapse" href="#guest_@b.Id">részletek ▾</a>
+                                </td>
+                                <td>@b.Adults + @b.Children fő</td>
+                                <td>@Labels.FormatMoney(b.TotalPrice, b.Apartment?.Property?.Currency ?? Currency.HUF)</td>
+                                <td class="text-end" style="min-width:220px;">
+                                    <form asp-action="Approve" asp-route-id="@b.Id" method="post" class="d-inline">
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                        <button type="submit" class="btn btn-sm btn-success">Jóváhagyás</button>
+                                    </form>
+                                    <button class="btn btn-sm btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#reject_@b.Id">Elutasítás</button>
+                                </td>
+                            </tr>
+                            <tr class="collapse" id="guest_@b.Id">
+                                <td colspan="6" class="bg-light small">
+                                    📧 @b.Email · 📞 @b.Phone · 📍 @b.Country, @b.Zip @b.City, @b.Address
+                                    · Érkezés: @(b.ArrivalWindow ?? "-")
+                                    @if (!string.IsNullOrWhiteSpace(b.Note))
+                                    {
+                                        <br /><em>Megjegyzés: @b.Note</em>
+                                    }
+                                </td>
+                            </tr>
+                            <tr class="collapse" id="reject_@b.Id">
+                                <td colspan="6" class="bg-light">
+                                    <form asp-action="Reject" asp-route-id="@b.Id" method="post" class="row g-2">
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                        <div class="col-md-9">
+                                            <input name="reason" class="form-control form-control-sm" placeholder="Indoklás — ez bekerül a vendégnek küldött emailbe" required />
+                                        </div>
+                                        <div class="col-md-3">
+                                            <button type="submit" class="btn btn-sm btn-danger w-100">Elutasítás küldése</button>
+                                        </div>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!Model.Apartments.Any())
+{
+    <div class="adm-empty">
+        <div class="ico">📅</div>
+        <div class="ttl">Még nincs apartmanod</div>
+        <p>A naptár apartmanonként mutatja a foglaltságot. Először vegyél fel egyet a <a asp-controller="Properties" asp-action="Index">Szálláshelyek</a> oldalon.</p>
+    </div>
+    return;
+}
+
+@* ---- Apartman + hónap választó ---- *@
+<div class="cal-toolbar">
+    <form method="get" class="d-flex gap-2 align-items-center">
+        <input type="hidden" name="year" value="@Model.Year" />
+        <input type="hidden" name="month" value="@Model.Month" />
+        <label class="form-label mb-0 fw-semibold">🏠</label>
+        <select name="apartmentId" class="form-select" style="width:auto" onchange="this.form.submit()">
+            @foreach (var a in Model.Apartments)
+            {
+                <option value="@a.Id" selected="@(a.Id == Model.Selected?.Id)">@a.Name</option>
+            }
+        </select>
+    </form>
+    <div class="cal-month-nav">
+        <a class="btn btn-outline-secondary btn-sm"
+           asp-action="Index" asp-route-apartmentId="@Model.Selected?.Id" asp-route-year="@prev.Year" asp-route-month="@prev.Month">‹ @honapok[prev.Month]</a>
+        <strong>@Model.Year. @honapok[Model.Month]</strong>
+        <a class="btn btn-outline-secondary btn-sm"
+           asp-action="Index" asp-route-apartmentId="@Model.Selected?.Id" asp-route-year="@next.Year" asp-route-month="@next.Month">@honapok[next.Month] ›</a>
+    </div>
+</div>
+
+@* ---- Havi rács ---- *@
+<div class="cal-head">
+    <div>Hétfő</div><div>Kedd</div><div>Szerda</div><div>Csütörtök</div><div>Péntek</div><div>Szombat</div><div>Vasárnap</div>
+</div>
+<div class="cal-grid" id="calGrid">
+    @for (var i = 0; i < Model.Days.Count; i++)
+    {
+        var cell = Model.Days[i];
+        var status = StatusOf(cell);
+        var cls = $"cal-day {status}"
+                  + (cell.InMonth ? "" : " out")
+                  + (cell.Date < today ? " past" : "")
+                  + (cell.Date == today ? " today" : "");
+        <div class="@cls" data-idx="@i" role="button" tabindex="0">
+            <div class="d-flex align-items-center gap-1">
+                <span class="dnum @(cell.IsWeekend || cell.IsHoliday ? "red-date" : "")"
+                      title="@(cell.IsHoliday ? "Ünnepnap" : cell.IsWeekend ? "Hétvége" : null)">@cell.Date.Day</span>
+                @if (CleaningOf(cell) is string clean)
+                {
+                    <span class="clean" title="Takarítás – @CleaningTitleOf(cell).ToLower(): @clean">🧹</span>
+                }
+            </div>
+            @if (cell.InMonth)
+            {
+                @if (status == "blocked")
+                {
+                    <span class="tag">@(cell.Block!.IsExternal ? "🔄 Külső foglalás" : "🔒 Zárolva")</span>
+                }
+                else if (status == "booked")
+                {
+                    <span class="tag">@cell.Booking!.LastName @cell.Booking.FirstName</span>
+                }
+                else if (status == "pending")
+                {
+                    <span class="tag">⏳ Jóváhagyásra vár</span>
+                }
+                else if (status == "closed")
+                {
+                    <span class="tag">Nem kiadható</span>
+                }
+                @if (cell.Price is decimal p && status != "blocked" && status != "closed")
+                {
+                    <span class="price @(cell.HasOverride ? "ovr" : "")" title="@(cell.HasOverride ? "Egyedi napi ár" : "Szabály szerinti ár")">@Labels.FormatMoney(p, currency) / @(cell.PricePerPerson ? "fő" : "szoba") / éj</span>
+                }
+            }
+        </div>
+    }
+</div>
+
+<div class="cal-legend">
+    <span><span class="sw" style="background:#fff;"></span> Szabad</span>
+    <span><span class="sw" style="background:#fff7e6;"></span> Jóváhagyás alatt</span>
+    <span><span class="sw" style="background:#fdeef0;"></span> Foglalt</span>
+    <span><span class="sw" style="background:repeating-linear-gradient(45deg,#f1f3f2,#f1f3f2 4px,#e8ecea 4px,#e8ecea 8px);"></span> Zárolva</span>
+    <span><span class="sw" style="background:#f4f6f5;border-style:dashed;"></span> Szabály szerint nem kiadható</span>
+    <span><span class="sw" style="background:var(--adm-accent);"></span> Egyedi napi ár</span>
+    <span>🧹 Takarítás</span>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card mb-4">
+            <div class="card-header fw-semibold">A hónap foglalásai</div>
+            <div class="card-body p-0">
+                @if (!Model.MonthBookings.Any())
+                {
+                    <div class="p-3 text-muted">Nincs foglalás ebben a hónapban.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead><tr><th>Időszak</th><th>Vendég</th><th>Státusz</th><th>Ár</th><th class="text-end"></th></tr></thead>
+                            <tbody>
+                                @foreach (var b in Model.MonthBookings)
+                                {
+                                    <tr>
+                                        <td>@b.StartDate.ToString("MM.dd.") – @b.EndDate.ToString("MM.dd.")</td>
+                                        <td>
+                                            @b.LastName @b.FirstName<br />
+                                            <a class="small" data-bs-toggle="collapse" href="#mb_@b.Id">részletek ▾</a>
+                                        </td>
+                                        <td>
+                                            <span class="badge @(b.Status == BookingStatus.Confirmed ? "bg-danger" : "bg-warning text-dark")">@Labels.Of(b.Status)</span>
+                                        </td>
+                                        <td>@Labels.FormatMoney(b.TotalPrice, currency)</td>
+                                        <td class="text-end">
+                                            <form asp-action="Cancel" asp-route-id="@b.Id" method="post" class="d-inline"
+                                                  onsubmit="return confirm('Biztosan törlöd ezt a foglalást?');">
+                                                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Törlés</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    <tr class="collapse" id="mb_@b.Id">
+                                        <td colspan="5" class="bg-light small">
+                                            📧 @b.Email · 📞 @b.Phone · 📍 @b.Country, @b.Zip @b.City, @b.Address
+                                            · @b.Adults felnőtt + @b.Children gyerek · Érkezés: @(b.ArrivalWindow ?? "-")
+                                            @if (!string.IsNullOrWhiteSpace(b.Note))
+                                            {
+                                                <br /><em>Megjegyzés: @b.Note</em>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card mb-4">
+            <div class="card-header fw-semibold">Több nap zárolása egyben <span class="text-muted fw-normal small">— pl. karbantartás, saját használat</span></div>
+            <div class="card-body">
+                <form asp-action="AddBlock" method="post" class="row g-2">
+                    <input type="hidden" name="apartmentId" value="@Model.Selected?.Id" />
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    <div class="col-6">
+                        <label class="form-label small">Első zárolt nap</label>
+                        <input type="date" name="start" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small">Utolsó zárolt nap</label>
+                        <input type="date" name="endInclusive" class="form-control form-control-sm" required />
+                    </div>
+                    <div class="col-12">
+                        <input name="note" class="form-control form-control-sm" placeholder="Megjegyzés (opcionális)" />
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-sm btn-secondary">Zárolás</button>
+                    </div>
+                </form>
+
+                @if (Model.MonthBlocks.Any())
+                {
+                    <hr />
+                    <ul class="list-unstyled small mb-0">
+                        @foreach (var bl in Model.MonthBlocks)
+                        {
+                            <li class="d-flex justify-content-between align-items-center mb-1">
+                                <span>@(bl.IsExternal ? "🔄" : "🔒") @bl.StartDate.ToString("MM.dd.") – @bl.EndDate.AddDays(-1).ToString("MM.dd.") @(string.IsNullOrWhiteSpace(bl.Note) ? "" : $"– {bl.Note}")</span>
+                                @if (bl.IsExternal)
+                                {
+                                    @* Külső naptárból jött: kézzel nem oldható fel, mert a következő
+                                       szinkron úgyis visszahozná. A csatornán kell lemondani. *@
+                                    <span class="text-muted">csatornáról</span>
+                                }
+                                else
+                                {
+                                    <form asp-action="DeleteBlock" asp-route-id="@bl.Id" method="post">
+                                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0">feloldás</button>
+                                    </form>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@* ---- Nap-panel (fiók) ---- *@
+<div class="cal-drawer-backdrop" id="calBackdrop"></div>
+<div class="cal-drawer" id="calDrawer" aria-hidden="true">
+    <div class="cal-drawer-head">
+        <div>
+            <div class="date" id="drawerDate"></div>
+            <span class="status-badge" id="drawerStatus"></span>
+        </div>
+        <button type="button" class="close-x" id="drawerClose" title="Bezárás">✕</button>
+    </div>
+    <div class="cal-drawer-body" id="drawerBody"></div>
+</div>
+
+@* Antiforgery token a JS-ből épített űrlapokhoz. *@
+<div id="afToken" class="d-none">@Html.AntiForgeryToken()</div>
+
+@section Scripts {
+<script>
+(function () {
+    var DAYS = @Html.Raw(JsonSerializer.Serialize(dayData));
+    var APARTMENT_ID = @(Model.Selected?.Id ?? 0);
+    var RETURN_URL = @Html.Raw(JsonSerializer.Serialize(returnUrl.ToString()));
+    var CURRENCY_SUFFIX = @Html.Raw(JsonSerializer.Serialize(Labels.Of(currency)));
+
+    var drawer = document.getElementById("calDrawer");
+    var backdrop = document.getElementById("calBackdrop");
+    var body = document.getElementById("drawerBody");
+
+    var STATUS_META = {
+        free:    { text: "Szabad",             bg: "#e6f4ec", fg: "#1f513f" },
+        booked:  { text: "Foglalt",            bg: "#fdeef0", fg: "#a02a3a" },
+        pending: { text: "Jóváhagyásra vár",   bg: "#fff7e6", fg: "#8a6410" },
+        blocked: { text: "Zárolva",            bg: "#eceeed", fg: "#5c6a62" },
+        closed:  { text: "Nem kiadható",       bg: "#f4f6f5", fg: "#97a49d" }
+    };
+
+    function h(tag, attrs, kids) {
+        var el = document.createElement(tag);
+        if (attrs) Object.keys(attrs).forEach(function (k) {
+            if (k === "text") el.textContent = attrs[k];
+            else if (k === "html") el.innerHTML = attrs[k];
+            else el.setAttribute(k, attrs[k]);
+        });
+        (kids || []).forEach(function (c) { if (c) el.appendChild(c); });
+        return el;
+    }
+
+    function kv(label, value) {
+        if (!value) return null;
+        return h("div", { class: "cal-kv" }, [
+            h("div", { class: "k", text: label }),
+            h("div", { class: "v", text: value })
+        ]);
+    }
+
+    function tokenInput() {
+        return document.querySelector("#afToken input").cloneNode(true);
+    }
+
+    // POST űrlap összeállítása a naptár-műveletekhez.
+    function actionForm(action, fields, children) {
+        var f = h("form", { method: "post", action: "/Calendar/" + action, class: "mb-2" });
+        f.appendChild(tokenInput());
+        fields.apartmentId = APARTMENT_ID;
+        fields.returnUrl = RETURN_URL;
+        Object.keys(fields).forEach(function (k) {
+            var i = h("input", { type: "hidden", name: k });
+            i.value = fields[k];
+            f.appendChild(i);
+        });
+        children.forEach(function (c) { f.appendChild(c); });
+        return f;
+    }
+
+    function sectionTitle(t) { return h("div", { class: "section-t", text: t }); }
+
+    function openDrawer(d) {
+        document.getElementById("drawerDate").textContent = d.label;
+        var meta = STATUS_META[d.status];
+        var badge = document.getElementById("drawerStatus");
+        badge.textContent = meta.text + (d.past ? " · múltbeli nap" : "");
+        badge.style.background = meta.bg;
+        badge.style.color = meta.fg;
+
+        body.innerHTML = "";
+
+        // --- Foglalás részletei ---
+        if (d.booking) {
+            body.appendChild(sectionTitle("Foglalás részletei"));
+            body.appendChild(kv("Vendég", d.booking.name));
+            body.appendChild(kv("Időszak", d.booking.period + " (" + d.booking.nights + " éj)"));
+            body.appendChild(kv("Létszám", d.booking.guests));
+            body.appendChild(kv("Forrás", d.booking.source));
+            if (d.booking.tax) {
+                body.appendChild(kv("Szállásdíj", d.booking.total));
+                body.appendChild(kv("Idegenforgalmi adó", d.booking.tax));
+                body.appendChild(kv("Fizetendő végösszeg", d.booking.grand));
+            } else {
+                body.appendChild(kv("Teljes ár", d.booking.total));
+            }
+            body.appendChild(kv("Email", d.booking.email));
+            body.appendChild(kv("Telefon", d.booking.phone));
+            body.appendChild(kv("Cím", d.booking.address));
+            if (d.booking.arrival) body.appendChild(kv("Érkezés", d.booking.arrival));
+            if (d.booking.note) body.appendChild(kv("Vendég megjegyzése", d.booking.note));
+
+            body.appendChild(sectionTitle("Műveletek"));
+            if (d.booking.pending) {
+                var approve = actionForm("Approve", {}, [
+                    h("button", { type: "submit", class: "btn btn-success w-100", text: "✓ Foglalás jóváhagyása" })
+                ]);
+                approve.action = "/Calendar/Approve/" + d.booking.id;
+                body.appendChild(approve);
+
+                var reason = h("input", { class: "form-control form-control-sm mb-2", name: "reason", placeholder: "Indoklás a vendégnek…", required: "required" });
+                var reject = actionForm("Reject", {}, [
+                    reason,
+                    h("button", { type: "submit", class: "btn btn-outline-danger w-100", text: "✕ Foglalás elutasítása" })
+                ]);
+                reject.action = "/Calendar/Reject/" + d.booking.id;
+                body.appendChild(reject);
+            } else {
+                var cancel = actionForm("Cancel", {}, [
+                    h("button", { type: "submit", class: "btn btn-outline-danger w-100", text: "Foglalás törlése (időszak felszabadítása)" })
+                ]);
+                cancel.action = "/Calendar/Cancel/" + d.booking.id;
+                cancel.addEventListener("submit", function (e) {
+                    if (!confirm("Biztosan törlöd ezt a foglalást? A vendéget értesítened kell!")) e.preventDefault();
+                });
+                body.appendChild(cancel);
+            }
+        }
+
+        // --- Zárolt nap ---
+        else if (d.block) {
+            body.appendChild(sectionTitle(d.block.external ? "Foglalás másik csatornáról" : "Zárolás"));
+            body.appendChild(kv("Időszak", d.block.period));
+            body.appendChild(kv(d.block.external ? "Forrás" : "Megjegyzés", d.block.note || "—"));
+            if (d.block.external) {
+                // A csatornáról jött zárolást itt nem lehet feloldani: a következő szinkron
+                // úgyis visszahozná, amíg a foglalás ott él. Ott kell lemondani.
+                body.appendChild(h("div", { class: "form-text", text: "Ez a zárolás egy külső naptárból (iCal) érkezett. Feloldani annál a csatornánál lehet — a következő szinkron után nálunk is felszabadul." }));
+            } else {
+                body.appendChild(sectionTitle("Műveletek"));
+                body.appendChild(actionForm("UnblockDay", { date: d.date }, [
+                    h("button", { type: "submit", class: "btn btn-primary w-100", text: "🔓 Ez a nap legyen újra foglalható" })
+                ]));
+                body.appendChild(h("div", { class: "form-text", text: "Ha a nap egy hosszabb zárolás része, a zárolás többi napja érvényben marad." }));
+            }
+        }
+
+        // --- Szabály szerint nem kiadható ---
+        else if (d.status === "closed") {
+            body.appendChild(sectionTitle("Információ"));
+            body.appendChild(h("p", { class: "small text-muted", text: "Ez a nap a naptár-szabály szerint nem kiadható (pl. szezonon kívül vagy csak hétvégén adod ki). A Szabályok oldalon módosíthatod." }));
+            body.appendChild(h("a", { href: "/Rules/Availability", class: "btn btn-outline-primary w-100", text: "Naptár-szabályok megnyitása" }));
+        }
+
+        // --- Szabad nap ---
+        else {
+            body.appendChild(sectionTitle("Ár ezen a napon"));
+            if (d.price != null) {
+                body.appendChild(kv("Jelenlegi ár", Number(d.price).toLocaleString("hu-HU") + " " + CURRENCY_SUFFIX + " / fő / éj" + (d.ovr ? " (egyedi ár)" : " (szabály szerint)")));
+            } else {
+                body.appendChild(h("p", { class: "small text-muted", text: "Erre a napra nincs ár beállítva — árszabály nélkül a nap nem foglalható. Itt megadhatsz egyedi árat, vagy rendelj árszabályt az apartmanhoz." }));
+            }
+
+            if (!d.past) {
+                var priceInput = h("input", {
+                    type: "text", inputmode: "numeric", name: "price",
+                    class: "form-control money-input mb-2", placeholder: "pl. 24 900", required: "required"
+                });
+                if (d.ovr && d.price != null) priceInput.value = Number(d.price).toLocaleString("hu-HU");
+                body.appendChild(actionForm("SetDayPrice", { date: d.date }, [
+                    priceInput,
+                    h("button", { type: "submit", class: "btn btn-primary w-100", text: d.ovr ? "Egyedi ár módosítása" : "💰 Egyedi ár beállítása erre a napra" })
+                ]));
+                if (d.ovr) {
+                    body.appendChild(actionForm("ClearDayPrice", { date: d.date }, [
+                        h("button", { type: "submit", class: "btn btn-outline-secondary w-100", text: "Vissza a szabály szerinti árra" })
+                    ]));
+                }
+
+                body.appendChild(sectionTitle("Nap zárolása"));
+                body.appendChild(actionForm("BlockDay", { date: d.date }, [
+                    h("input", { type: "text", name: "note", class: "form-control form-control-sm mb-2", placeholder: "Megjegyzés (pl. karbantartás) — opcionális" }),
+                    h("button", { type: "submit", class: "btn btn-outline-secondary w-100", text: "🔒 Nap zárolása (nem foglalható)" })
+                ]));
+            } else {
+                body.appendChild(h("p", { class: "small text-muted", text: "Múltbeli nap — már nem módosítható." }));
+            }
+        }
+
+        if (d.cleaning) {
+            body.appendChild(sectionTitle("Takarítás"));
+            body.appendChild(kv(d.cleaningTitle, d.cleaning));
+        }
+
+        drawer.classList.add("open");
+        backdrop.classList.add("open");
+        drawer.setAttribute("aria-hidden", "false");
+    }
+
+    function closeDrawer() {
+        drawer.classList.remove("open");
+        backdrop.classList.remove("open");
+        drawer.setAttribute("aria-hidden", "true");
+    }
+
+    document.getElementById("calGrid").addEventListener("click", function (e) {
+        var cell = e.target.closest(".cal-day");
+        if (!cell) return;
+        var d = DAYS[parseInt(cell.getAttribute("data-idx"), 10)];
+        if (d) openDrawer(d);
+    });
+    document.getElementById("calGrid").addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        var cell = e.target.closest(".cal-day");
+        if (!cell) return;
+        e.preventDefault();
+        var d = DAYS[parseInt(cell.getAttribute("data-idx"), 10)];
+        if (d) openDrawer(d);
+    });
+    document.getElementById("drawerClose").addEventListener("click", closeDrawer);
+    backdrop.addEventListener("click", closeDrawer);
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
+})();
+</script>
+}

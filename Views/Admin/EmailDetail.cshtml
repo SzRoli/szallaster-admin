@@ -1,0 +1,73 @@
+@model foglalas.Models.SentEmail
+@{
+    ViewData["Title"] = "Email részletei";
+}
+
+<div class="adm-pagehead">
+    <div>
+        <h1 class="h3 mb-1">Email részletei</h1>
+        <div class="sub">@Model.CreatedAtUtc.ToLocalTime().ToString("yyyy.MM.dd. HH:mm")</div>
+    </div>
+    <div class="actions">
+        <a asp-action="Emails" class="btn btn-outline-secondary">← Vissza a listához</a>
+        <a asp-action="EmailDownload" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Letöltés .eml</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">@Model.Subject</div>
+            <div class="card-body p-0">
+                <iframe srcdoc="@Model.HtmlBody" style="width:100%;min-height:500px;border:0;" sandbox=""></iframe>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card mb-3">
+            <div class="card-header bg-white fw-semibold">Adatok</div>
+            <div class="card-body small">
+                <div class="mb-2"><strong>Címzett:</strong> @Model.To</div>
+                <div class="mb-2">
+                    <strong>Státusz:</strong>
+                    @switch (Model.Status)
+                    {
+                        case foglalas.Models.EmailSendStatus.Sent:
+                            <span class="badge text-bg-success">Elküldve</span>
+                            break;
+                        case foglalas.Models.EmailSendStatus.Failed:
+                            <span class="badge text-bg-danger">Sikertelen</span>
+                            break;
+                        default:
+                            <span class="badge text-bg-secondary">Kihagyva</span>
+                            break;
+                    }
+                </div>
+                @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+                {
+                    <div class="mb-2 text-danger"><strong>Hiba:</strong> @Model.ErrorMessage</div>
+                }
+                @if (Model.ResentFromId is not null)
+                {
+                    <div class="mb-2">
+                        <strong>Újraküldve innen:</strong>
+                        <a asp-action="EmailDetail" asp-route-id="@Model.ResentFromId">#@Model.ResentFromId</a>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header bg-white fw-semibold">Újraküldés</div>
+            <div class="card-body">
+                <form asp-action="EmailResend" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id"/>
+                    <label class="form-label small">Címzett</label>
+                    <input type="email" name="to" class="form-control mb-2" value="@Model.To" required/>
+                    <button type="submit" class="btn btn-primary w-100">Újraküldés</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

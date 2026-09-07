@@ -1,0 +1,168 @@
+@inject Microsoft.Extensions.Options.IOptions<foglalas.Services.AppOptions> AppOpt
+@{
+    // A címet és a meta leírást a HomeController állítja be a PublicPages-ből.
+    var portal = (AppOpt.Value.BaseUrl ?? "").TrimEnd('/');
+}
+
+<section class="ld-hero">
+    <div class="inner">
+        <div>
+            <h1>Szálláskezelő és <span class="gold">foglalási rendszer</span> szállásadóknak</h1>
+            <p class="lead-text">
+                Naptár, árazás, vendéglevelek és saját foglalható weboldal egy helyen — apartmanra,
+                faházra, panzióra és vendégházra egyaránt. Havidíj nélkül is használható:
+                az Alap csomag ingyenes, csak a megvalósult foglalások után van 3% jutalék.
+            </p>
+            <div class="cta-row">
+                <a class="ld-btn ld-btn-gold ld-btn-lg" asp-controller="Account" asp-action="Register">Ingyenes regisztráció</a>
+                <a class="ld-btn ld-btn-ghost ld-btn-lg" asp-controller="Home" asp-action="Funkciok">Mit tud a rendszer?</a>
+            </div>
+            <div class="trust">
+                <span>Bankkártya nélkül</span>
+                <span>Nincs belépési díj</span>
+                <span>Nincs hűségidő</span>
+                <span>Magyar nyelven</span>
+            </div>
+        </div>
+        <div class="ld-visual" aria-hidden="true">
+            <div class="ld-card ld-card-cal">
+                <div class="t">Foglalási naptár</div>
+                <div class="grid">
+                    <div class="c">H</div><div class="c">K</div><div class="c">Sze</div><div class="c">Cs</div><div class="c">P</div><div class="c">Szo</div><div class="c">V</div>
+                    <div class="c">1</div><div class="c">2</div><div class="c b">3</div><div class="c b">4</div><div class="c b">5</div><div class="c g">6</div><div class="c g">7</div>
+                    <div class="c">8</div><div class="c p">9</div><div class="c p">10</div><div class="c">11</div><div class="c">12</div><div class="c g">13</div><div class="c g">14</div>
+                    <div class="c">15</div><div class="c">16</div><div class="c">17</div><div class="c b">18</div><div class="c b">19</div><div class="c b">20</div><div class="c">21</div>
+                </div>
+            </div>
+            <div class="ld-card ld-card-book">
+                <div class="t">Új foglalások</div>
+                <div class="row-line"><span class="ok">✓</span> Kovács Anna · 2 éj <span class="price">64 000 Ft</span></div>
+                <div class="row-line"><span class="ok">✓</span> Nagy Péter · 4 éj <span class="price">118 000 Ft</span></div>
+                <div class="row-line"><span>⏳</span> Tóth Bea · 3 éj <span class="price">92 000 Ft</span></div>
+            </div>
+            <div class="ld-card ld-card-money">
+                <div class="big">1 284 000 Ft</div>
+                <div class="s">Bevétel ebben a hónapban</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="ld-section">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Amit megkapsz</span>
+        <h2>Egy rendszer a foglalástól az IFA kimutatásig</h2>
+        <p>
+            Nem kell külön naptár, külön táblázat és külön weboldal. A szállásod adatai egyszer kerülnek be,
+            onnantól mindenhol ugyanaz látszik — a vendégnek is, neked is.
+        </p>
+    </div>
+    <div class="ld-features">
+        <div class="ld-feature">
+            <div class="ico">📅</div>
+            <h3>Foglalási naptár jóváhagyással</h3>
+            <p>Minden egység külön sávon. A beérkező kérést jóváhagyod vagy elutasítod, a dátumot zárolhatod karbantartásra, és a takarítás is ütemezhető.</p>
+        </div>
+        <div class="ld-feature">
+            <div class="ico">💰</div>
+            <h3>Szezonális és napi árazás</h3>
+            <p>Szezonok, hétvégi felár, minimum éjszakaszám és magyar ünnepnaptár. Amit egyszer beállítasz, onnantól magától számol.</p>
+        </div>
+        <div class="ld-feature">
+            <div class="ico">🎨</div>
+            <h3>Saját, foglalható weboldal</h3>
+            <p>Szerkesztő élő előnézettel: színek, blokkok, képek. A kész oldalt megosztható vendéglinken éred el, ahol a vendég regisztráció nélkül foglal.</p>
+        </div>
+        <div class="ld-feature">
+            <div class="ico">✉️</div>
+            <h3>Automatikus levelek</h3>
+            <p>Visszaigazolás, emlékeztető és értékelés-kérő levél a vendégnek, értesítő neked — mindegyik a saját szállásod nevében.</p>
+        </div>
+        <div class="ld-feature">
+            <div class="ico">📊</div>
+            <h3>Bevétel és kihasználtság</h3>
+            <p>A vezérlőpulton azonnal látod a bevételt, a foglalások számát, a kihasználtságot és az értékeléseket — az előző időszakhoz mérve.</p>
+        </div>
+        <div class="ld-feature">
+            <div class="ico">🧾</div>
+            <h3>IFA kimutatás</h3>
+            <p>Az idegenforgalmi adóhoz szükséges vendégéjszaka-kimutatás időszakra lekérve, exportálható formában.</p>
+        </div>
+    </div>
+</section>
+
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Így indulsz</span>
+        <h2>Három lépés az első foglalásig</h2>
+        <p>A regisztrációtól a megosztható foglalási linkig általában egy délután alatt eljutsz.</p>
+    </div>
+    <div class="ld-steps">
+        <div class="ld-step">
+            <h3>Regisztrálj</h3>
+            <p>E-mail cím és jelszó — ennyi. Bankkártya nem kell, és rögtön beléphetsz a partner-felületre.</p>
+        </div>
+        <div class="ld-step">
+            <h3>Vidd fel a szállásod</h3>
+            <p>A varázsló végigkérdez mindent: típus, cím, fotók, ágyak, felszereltség, házirend. Minden lépés után magától ment.</p>
+        </div>
+        <div class="ld-step">
+            <h3>Oszd meg a linked</h3>
+            <p>A vendég regisztráció nélkül foglal, te e-mailben azonnal értesülsz róla, és a naptárból hagyod jóvá.</p>
+        </div>
+    </div>
+</section>
+
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Milyen szállásra jó</span>
+        <h2>Apartman, faház, panzió, vendégház, nyaraló</h2>
+        <p>
+            Egy szobától a több épületes panzióig ugyanaz a rendszer. Ha a saját szállástípusodra
+            vagy kíváncsi, olvasd el a hozzá tartozó oldalt a Szállástér portálon.
+        </p>
+    </div>
+    <div class="ld-features">
+        @foreach (var link in foglalas.Services.PublicPages.PortalLandingPages)
+        {
+            <a class="ld-feature ld-feature-link" href="@portal/@link.Slug">
+                <h3>@link.Label</h3>
+                <p>Nézd meg, hogyan működik a Szállástér erre a szállástípusra, és mit lát belőle a vendég.</p>
+            </a>
+        }
+    </div>
+</section>
+
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Gyakori kérdések</span>
+        <h2>Amit a legtöbben megkérdeznek</h2>
+    </div>
+    <div class="ld-faq">
+        <h3>Mennyibe kerül a szálláskezelő rendszer?</h3>
+        <p>Az Alap csomag ingyenes és korlátlan ideig használható: havidíj nincs, a megvalósult foglalások árbevételéből 3% jutalék van. A Prémium csomag havidíjért alacsonyabb, 1,5%-os jutalékot ad. A részletek az <a asp-controller="Home" asp-action="Arak">Árak</a> oldalon.</p>
+        <h3>Kell hozzá saját weboldal?</h3>
+        <p>Nem. A rendszer ad egyet: a beépített szerkesztővel összeállítod, és megosztható linken azonnal foglalható. Ha van saját oldalad, arról is átlinkelhetsz rá.</p>
+        <h3>A vendégnek regisztrálnia kell a foglaláshoz?</h3>
+        <p>Nem. A vendég a foglalási linken pár mezőt tölt ki, és megkapja a visszaigazolást — fiókot nem kell létrehoznia.</p>
+        <h3>Több szállásom van, mind kezelhető egy fiókból?</h3>
+        <p>Igen. Egy fiókon belül több szálláshely és több egység (szoba, apartman, faház) vihető fel, és munkaterületekre is bonthatók.</p>
+    </div>
+</section>
+
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-band">
+        <h2>Kezdd el még ma</h2>
+        <p>Regisztrálj, vidd fel a szállásod, és oszd meg az első foglalási linked. Kártya nem kell hozzá.</p>
+        <a class="ld-btn ld-btn-gold ld-btn-lg" asp-controller="Account" asp-action="Register">Ingyenes regisztráció</a>
+    </div>
+</section>
+
+@section Scripts {
+    @* FAQPage strukturált adat: a Google a találat alatt kibontható kérdéseket is mutathat. *@
+    <script type="application/ld+json">@Html.Raw(foglalas.Services.StructuredData.FaqPage(
+        ("Mennyibe kerül a szálláskezelő rendszer?", "Az Alap csomag ingyenes és korlátlan ideig használható: havidíj nincs, a megvalósult foglalások árbevételéből 3% jutalék van. A Prémium csomag havidíjért alacsonyabb, 1,5%-os jutalékot ad."),
+        ("Kell hozzá saját weboldal?", "Nem. A rendszer ad egyet: a beépített szerkesztővel összeállítod, és megosztható linken azonnal foglalható."),
+        ("A vendégnek regisztrálnia kell a foglaláshoz?", "Nem. A vendég a foglalási linken pár mezőt tölt ki, és megkapja a visszaigazolást — fiókot nem kell létrehoznia."),
+        ("Több szállásom van, mind kezelhető egy fiókból?", "Igen. Egy fiókon belül több szálláshely és több egység (szoba, apartman, faház) vihető fel, és munkaterületekre is bonthatók.")))</script>
+}
