@@ -796,12 +796,14 @@
                 <div class="hint mb-2">Az első vagy a ★-gal kijelölt kép lesz a borítókép. A sorrendet húzással módosíthatod.</div>
                 <div id="propPhotos"></div>`;
             photoManager(box.querySelector('#propPhotos'), 'property', S.photos, { cover: true });
-            if (isMulti()) {
-                const info = document.createElement('div');
-                info.className = 'wiz-section hint';
-                info.textContent = 'A szobák saját galériáját a Szobák lépésben, szobánként töltheted fel.';
-                box.appendChild(info);
-            }
+            const info = document.createElement('div');
+            info.className = 'wiz-section hint';
+            info.textContent = isMulti()
+                ? 'A szobák saját galériáját a Szobák lépésben, szobánként töltheted fel.'
+                : hasSpaces()
+                    ? 'A helyiségek saját képeit a Helyiségek lépésben, helyiségenként töltheted fel.'
+                    : 'A foglalható egység saját képeit a következő lépésben töltheted fel.';
+            box.appendChild(info);
         },
 
         // 7. Szobák / helyiségek (ágyakkal együtt — a férőhely az ágyakból számítódik)
@@ -1053,8 +1055,13 @@
             `<div class="wiz-section"><h3>🛏️ Ágyak</h3>
             <div class="hint mb-2">A férőhelyet az ágyakból számoljuk automatikusan.</div>
             <div id="singleBeds"></div></div>
-            <div class="wiz-section"><h3>👶 Kiságy és pótágy</h3>${extraBedHtml(0, u)}</div>`;
+            <div class="wiz-section"><h3>👶 Kiságy és pótágy</h3>${extraBedHtml(0, u)}</div>
+            <div class="wiz-section"><h3>📸 Az egység képei</h3>
+            <div class="hint mb-2">A szálláshely galériáján felül az egység saját képei — ezek a szállás aloldalán jelennek meg.</div>
+            <div class="photobox"></div></div>`;
         bedEditor(box.querySelector('#singleBeds'), u.beds, () => { renderPreview(); debouncedRoomSave(); });
+        if (u.id) photoManager(box.querySelector('.photobox'), `room:${u.id}`, u.photos);
+        else box.querySelector('.photobox').innerHTML = '<div class="hint">A képfeltöltés az egység első mentése után érhető el (pár másodperc).</div>';
     }
 
     function extraBedHtml(i, u) {

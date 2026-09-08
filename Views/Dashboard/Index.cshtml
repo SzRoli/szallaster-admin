@@ -1,4 +1,4 @@
-@using foglalas.Services
+﻿@using foglalas.Services
 @inject Microsoft.Extensions.Options.IOptions<AppOptions> AppOpts
 @model DashboardVm
 @{
@@ -68,21 +68,16 @@
                     <span class="t">Vedd fel a szállásod</span>
                     <span class="d">Apartman, faház vagy szoba — képekkel, ágyakkal, szolgáltatásokkal.</span>
                 </a>
-                <a class="adm-step" asp-controller="Rules" asp-action="Prices">
-                    <span class="n">2</span>
-                    <span class="t">Állítsd be az áraidat</span>
-                    <span class="d">Szezonális, hétvégi és ünnepnapi árak — a rendszer magától számol.</span>
-                </a>
                 <a class="adm-step @(Model.PageCount > 0 ? "done" : "")" asp-controller="Dashboard" asp-action="Pages">
-                    <span class="n">@(Model.PageCount > 0 ? "✓" : "3")</span>
+                    <span class="n">@(Model.PageCount > 0 ? "✓" : "2")</span>
                     <span class="t">Építsd meg a weboldalad</span>
                     <span class="d">Kész sablonokból, kód nélkül — saját színekkel és képekkel.</span>
                 </a>
-                <a class="adm-step @(Model.PublishedPageCount > 0 ? "done" : "")" asp-controller="Dashboard" asp-action="Pages">
-                    <span class="n">@(Model.PublishedPageCount > 0 ? "✓" : "4")</span>
+                <div class="adm-step static @(Model.PublishedPageCount > 0 ? "done" : "")">
+                    <span class="n">@(Model.PublishedPageCount > 0 ? "✓" : "3")</span>
                     <span class="t">Publikáld, és jöhetnek a vendégek</span>
                     <span class="d">A vendégeid a saját linkeden nézelődnek és foglalnak.</span>
-                </a>
+                </div>
             </div>
         </div>
     </div>

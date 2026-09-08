@@ -1,4 +1,4 @@
-@model List<PriceRule>
+﻿@model List<PriceRule>
 @{
     ViewData["Title"] = "Árszabályok";
     ViewData["RulesTab"] = "prices";
@@ -9,7 +9,7 @@
 <div class="adm-pagehead">
     <div>
         <h1 class="h3 mb-1">Szabályok</h1>
-        <div class="sub">Elnevezett árszabályok (pl. „Főszezon”, „Alap árazás”) — az <a asp-controller="Apartments" asp-action="Index">Apartmanok</a> oldalon rendeled őket a szállásokhoz, a napi árak ezekből számolódnak (hétköznap / hétvége / ünnepnap bontásban).</div>
+        <div class="sub">Elnevezett árszabályok (pl. „Főszezon”, „Alap árazás”) — a <a asp-controller="Properties" asp-action="Index">Szálláshelyek</a> oldalon rendeled őket a szállásokhoz, a napi árak ezekből számolódnak (hétköznap / hétvége / ünnepnap bontásban).</div>
     </div>
     <div class="actions">
         <a asp-action="PriceEdit" class="btn btn-primary">+ Új árszabály</a>

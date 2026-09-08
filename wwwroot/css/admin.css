@@ -1,4 +1,4 @@
-/* A partner-admin felület (dashboard, apartmanok, naptár, szabályok, beállítások) stílusa. */
+﻿/* A partner-admin felület (dashboard, apartmanok, naptár, szabályok, beállítások) stílusa. */
 :root {
     --adm-primary: #1f513f;
     --adm-primary-dark: #163b2e;
@@ -403,7 +403,9 @@ body.admin {
     transition: border-color .12s, box-shadow .12s;
 }
 
-.adm-step:hover { border-color: var(--adm-primary); box-shadow: 0 4px 14px rgba(31, 81, 63, .12); color: inherit; }
+a.adm-step:hover { border-color: var(--adm-primary); box-shadow: 0 4px 14px rgba(31, 81, 63, .12); color: inherit; }
+
+.adm-step.static { cursor: default; }
 
 .adm-step .n {
     display: inline-flex;

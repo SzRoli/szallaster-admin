@@ -1,4 +1,4 @@
-@using foglalas.Services
+﻿@using foglalas.Services
 @inject Microsoft.Extensions.Options.IOptions<AppOptions> AppOpts
 @model List<Property>
 @{
@@ -66,13 +66,13 @@ else
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start gap-2">
                             <h5 class="card-title mb-1">@(string.IsNullOrWhiteSpace(p.Name) ? "(névtelen szállás)" : p.Name)</h5>
-                            @if (p.WizardCompleted && p.IsActive)
+                            @if (!p.IsActive)
                             {
-                                <span class="badge text-bg-success">Élő</span>
+                                <span class="badge text-bg-secondary">Inaktív</span>
                             }
                             else if (p.WizardCompleted)
                             {
-                                <span class="badge text-bg-secondary">Inaktív</span>
+                                <span class="badge text-bg-success">Élő</span>
                             }
                             else
                             {
@@ -115,10 +115,18 @@ else
                             <button type="submit" class="btn btn-sm btn-outline-secondary">Mentés</button>
                         </form>
                     </div>
-                    <div class="card-footer bg-white d-flex gap-2">
+                    <div class="card-footer bg-white d-flex flex-wrap gap-2">
                         <a asp-action="Wizard" asp-route-id="@p.Id" class="btn btn-sm btn-primary flex-grow-1">
                             @(p.WizardCompleted ? "Szerkesztés" : "Folytatás")
                         </a>
+                        <form asp-action="ToggleActive" asp-route-id="@p.Id" method="post"
+                              onsubmit="return @(p.IsActive ? "confirm('Inaktiválod ezt a szállást? A foglalási oldalon nem fog megjelenni, de minden adata megmarad.')" : "true");">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm @(p.IsActive ? "btn-outline-secondary" : "btn-outline-success")"
+                                    title="@(p.IsActive ? "A szállás eltűnik a foglalási oldalról, az adatai megmaradnak." : "A szállás újra megjelenik a foglalási oldalon.")">
+                                @(p.IsActive ? "Inaktiválás" : "Aktiválás")
+                            </button>
+                        </form>
                         <form asp-action="Delete" asp-route-id="@p.Id" method="post"
                               onsubmit="return confirm('Biztosan törlöd: @p.Name? A művelet nem vonható vissza.');">
                             @Html.AntiForgeryToken()

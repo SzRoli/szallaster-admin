@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using foglalas.Data;
 using foglalas.Models;
 using foglalas.Services;
@@ -844,6 +844,28 @@ public class PropertiesController : Controller
         await _log.InfoAsync("PropertiesController.Complete", "Update",
             $"Szálláshely-varázsló befejezve: '{property.Name}' (#{property.Id}).");
         return Json(new { ok = true });
+    }
+
+    // ---------- Aktiválás / inaktiválás ----------
+
+    /// <summary>A szállás ki-/bekapcsolása: inaktívan nem jelenik meg a publikus oldalon,
+    /// de minden adata, képe és foglalása megmarad — bármikor visszakapcsolható.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleActive(int id)
+    {
+        var property = await OwnedAsync(id);
+        if (property is null) return NotFound();
+
+        property.IsActive = !property.IsActive;
+        await _db.SaveChangesAsync();
+
+        await _log.InfoAsync("PropertiesController.ToggleActive", "Update",
+            $"Szálláshely {(property.IsActive ? "aktiválva" : "inaktiválva")}: '{property.Name}' (#{property.Id}).");
+        TempData["Message"] = property.IsActive
+            ? $"A(z) {property.Name} szállás újra látható a foglalási oldalon."
+            : $"A(z) {property.Name} szállás inaktiválva — a foglalási oldalon nem jelenik meg.";
+        return RedirectToAction(nameof(Index));
     }
 
     // ---------- Törlés ----------
