@@ -54,6 +54,13 @@ public class Booking
     public int Adults { get; set; } = 1;
     public int Children { get; set; }
 
+    /// <summary>
+    /// A szálláshely FreeChildAgeLimit beállítása szerinti életkor alatti, díjmentes
+    /// gyermekek száma — a foglaláskor felkínált harmadik vendég-kategória. Nem számít
+    /// bele a fő/éj alapú szállásdíjba (lásd BookingEngine.QuoteStay).
+    /// </summary>
+    public int FreeChildren { get; set; }
+
     /// <summary>Hány szobát foglalt ebből a típusból (a szoba készletéből fogy).</summary>
     public int Units { get; set; } = 1;
 

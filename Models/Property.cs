@@ -111,6 +111,15 @@ public class Property
     /// mind ebben a pénznemben értendők; a vendégoldalon is ez jelenik meg.</summary>
     public Currency Currency { get; set; } = Currency.HUF;
 
+    /// <summary>
+    /// Ez alatti életkorú gyermek díjmentes a szállásdíjban (nem csak az IFA-ban) — a
+    /// szálláshely MINDEN foglalható egységére (apartman/szoba-típusra) egységesen érvényes.
+    /// Foglaláskor ez adja a harmadik vendég-kategóriát ("X éves alatti gyermek") az
+    /// alap felnőtt/gyerek választás mellett. Null = nincs ilyen kedvezmény.
+    /// </summary>
+    [Range(0, 100)]
+    public int? FreeChildAgeLimit { get; set; }
+
     // --- Étkezés- és feltétel-árak ---
     /// <summary>Étkezés-árak JSON-ben: MealPlans flag → Ft/fő/éj (pl. {"1":3500,"2":6500}).
     /// A felár minden vendégre és minden éjszakára rászámolva adódik a szoba árához

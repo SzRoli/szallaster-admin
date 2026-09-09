@@ -202,6 +202,10 @@ public class WizardRatesDto
     public Currency Currency { get; set; } = Currency.HUF;
     public List<WizardRatePlanDto> Plans { get; set; } = new();
     public WizardTouristTaxDto? TouristTax { get; set; }
+
+    /// <summary>Ez alatti korú gyermek díjmentes a szállásdíjban — a szálláshely minden
+    /// egységére érvényes globális beállítás. Null = nincs ilyen kedvezmény.</summary>
+    public int? FreeChildAgeLimit { get; set; }
 }
 
 public class WizardStepDto

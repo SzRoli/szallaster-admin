@@ -46,7 +46,7 @@
             address = $"{c.Booking.Country}, {c.Booking.Zip} {c.Booking.City}, {c.Booking.Address}",
             period = $"{c.Booking.StartDate:yyyy.MM.dd.} – {c.Booking.EndDate:yyyy.MM.dd.}",
             nights = c.Booking.EndDate.DayNumber - c.Booking.StartDate.DayNumber,
-            guests = $"{c.Booking.Adults} felnőtt + {c.Booking.Children} gyerek",
+            guests = $"{c.Booking.Adults} felnőtt + {c.Booking.Children} gyerek" + (c.Booking.FreeChildren > 0 ? $" + {c.Booking.FreeChildren} ingyenes gyerek" : ""),
             total = Labels.FormatMoney(c.Booking.TotalPrice, currency),
             tax = c.Booking.TouristTaxAmount > 0 ? Labels.FormatMoney(c.Booking.TouristTaxAmount, currency) : null,
             grand = c.Booking.TouristTaxAmount > 0 ? Labels.FormatMoney(c.Booking.TotalPrice + c.Booking.TouristTaxAmount, currency) : null,
@@ -104,7 +104,7 @@
                                     @b.LastName @b.FirstName<br />
                                     <a class="small" data-bs-toggle="collapse" href="#guest_@b.Id">részletek ▾</a>
                                 </td>
-                                <td>@b.Adults + @b.Children fő</td>
+                                <td>@b.Adults + @b.Children@(b.FreeChildren > 0 ? $" + {b.FreeChildren}" : "") fő</td>
                                 <td>@Labels.FormatMoney(b.TotalPrice, b.Apartment?.Property?.Currency ?? Currency.HUF)</td>
                                 <td class="text-end" style="min-width:220px;">
                                     <form asp-action="Approve" asp-route-id="@b.Id" method="post" class="d-inline">
@@ -274,7 +274,7 @@
                                     <tr class="collapse" id="mb_@b.Id">
                                         <td colspan="5" class="bg-light small">
                                             📧 @b.Email · 📞 @b.Phone · 📍 @b.Country, @b.Zip @b.City, @b.Address
-                                            · @b.Adults felnőtt + @b.Children gyerek · Érkezés: @(b.ArrivalWindow ?? "-")
+                                            · @b.Adults felnőtt + @b.Children gyerek@(b.FreeChildren > 0 ? $" + {b.FreeChildren} ingyenes gyerek" : "") · Érkezés: @(b.ArrivalWindow ?? "-")
                                             @if (!string.IsNullOrWhiteSpace(b.Note))
                                             {
                                                 <br /><em>Megjegyzés: @b.Note</em>
