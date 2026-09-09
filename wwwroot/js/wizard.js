@@ -91,7 +91,8 @@
         currency: P ? (P.currency || 0) : 0,
         mealPrices: P && P.mealPrices ? { ...P.mealPrices } : {},
         conditionPrices: P && P.conditionPrices ? { ...P.conditionPrices } : {},
-        tax: P && P.touristTax ? { ...P.touristTax } : { enabled: false, mode: 0, amount: 500, exemptionAgeLimit: 18, exemptionReasons: '' }
+        tax: P && P.touristTax ? { ...P.touristTax } : { enabled: false, mode: 0, amount: 500, exemptionAgeLimit: 18, exemptionReasons: '' },
+        freeChildAgeLimit: P && P.freeChildAgeLimit != null ? P.freeChildAgeLimit : ''
     };
 
     // ---------- Általános segédek ----------
@@ -427,7 +428,8 @@
             touristTax: {
                 enabled: S.tax.enabled && +S.tax.amount > 0, mode: +S.tax.mode, amount: +S.tax.amount || 0,
                 exemptionAgeLimit: +S.tax.exemptionAgeLimit || 0, exemptionReasons: S.tax.exemptionReasons
-            }
+            },
+            freeChildAgeLimit: numOrNull(S.freeChildAgeLimit)
         });
         if (json.ok) (json.plans || []).forEach(r => { if (S.plans[r.clientIndex] && !S.plans[r.clientIndex].id) S.plans[r.clientIndex].id = r.id; });
         return json;
@@ -985,6 +987,7 @@
                 <div class="wiz-checks" id="currPicker"></div></div>
                 <div id="planList"></div>
                 <button type="button" class="wiz-add-btn" id="addPlan">+ Új árszabály létrehozása</button>
+                <div class="wiz-section" id="childFreeBox"></div>
                 <div class="wiz-section" id="taxBox"></div>`;
             const currBox = box.querySelector('#currPicker');
             CURRENCIES.forEach(c => {
@@ -1030,6 +1033,7 @@
                 });
                 renderPlans();
             };
+            childFreeEditor(box.querySelector('#childFreeBox'));
             taxEditor(box.querySelector('#taxBox'));
         },
 
@@ -1314,6 +1318,13 @@
         if (p.maxNights) extras.push(`Maximum ${p.maxNights} éjszaka.`);
         if (+p.minLeadDays > 0) extras.push(`Legkésőbb ${p.minLeadDays} nappal érkezés előtt foglalható.`);
         return `<b>${planRangeLabel(p)}</b>${p.allYear !== false ? '' : ' — minden évben ismétlődik'}<br>${rows.join('<br>')}${extras.length ? '<br>' + extras.join(' ') : ''}`;
+    }
+
+    function childFreeEditor(box) {
+        box.innerHTML = `<h3>👶 Gyermekár</h3>
+            <div class="row">
+                <div class="col-md-3">${field('Ingyenes életkor-határ (év)', num('freeChildAgeLimit', S.freeChildAgeLimit, { min: 0, max: 17, ph: 'nincs' }), { hint: 'Ez alatti korú gyermek után nem kell szállásdíjat fizetni — a szállás minden egységére (szoba-típusára) érvényes. Üresen hagyva nincs ingyenes kategória.' })}</div>
+            </div>`;
     }
 
     function taxEditor(box) {

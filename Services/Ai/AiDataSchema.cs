@@ -42,6 +42,7 @@ public static class AiDataSchema
                    p.CleaningMinutes, p.CleaningTiming, p.CleaningOffsetMinutes,
                    p.CleanerNotifyMinutesBefore, p.CleanerName,
                    CASE p.Currency WHEN 1 THEN 'EUR' ELSE 'HUF' END AS Currency,
+                   p.FreeChildAgeLimit,
                    p.IsActive, p.Slug, p.WizardStep, p.WizardCompleted, p.CreatedAtUtc, p.UpdatedAtUtc
             FROM Properties p
             JOIN Workspaces w ON w.Id = p.WorkspaceId
@@ -62,7 +63,7 @@ public static class AiDataSchema
         vBookings AS (
             SELECT b.Id, b.WorkspaceId, b.ApartmentId, b.StartDate, b.EndDate,
                    DATEDIFF(day, b.StartDate, b.EndDate) AS Nights,
-                   b.Adults, b.Children, b.Units,
+                   b.Adults, b.Children, b.FreeChildren, b.Units,
                    CASE b.Status WHEN 0 THEN 'Függőben' WHEN 1 THEN 'Jóváhagyott'
                                  WHEN 2 THEN 'Elutasított' WHEN 3 THEN 'Lemondott' END AS StatusName,
                    CASE b.Source WHEN 0 THEN 'Saját oldal' WHEN 1 THEN 'Kézi' WHEN 2 THEN 'Booking.com'
@@ -188,22 +189,27 @@ public static class AiDataSchema
         vProperties(Id, WorkspaceId, Name, TypeName, ShortDescription, Country, Zip, City, Street,
           HouseNumber, Latitude, Longitude, ContactName, ContactEmail, ContactPhone, HostUnitId,
           CheckInFrom, CheckInTo, CheckOutFrom, CheckOutTo, CleaningMinutes, CleaningTiming,
-          CleaningOffsetMinutes, CleanerNotifyMinutesBefore, CleanerName, Currency, IsActive,
-          Slug, WizardStep, WizardCompleted, CreatedAtUtc, UpdatedAtUtc)
+          CleaningOffsetMinutes, CleanerNotifyMinutesBefore, CleanerName, Currency, FreeChildAgeLimit,
+          IsActive, Slug, WizardStep, WizardCompleted, CreatedAtUtc, UpdatedAtUtc)
           — szálláshelyek. "Hány szállásom van?" = COUNT(*) a vProperties-ből.
+          FreeChildAgeLimit = ez alatti korú gyermek díjmentes a szállásdíjban (NULL = nincs ilyen kedvezmény),
+          a szálláshely MINDEN egységére (apartman/szoba-típusára) egységesen érvényes.
 
         vApartments(Id, WorkspaceId, PropertyId, Name, ShortDescription, TypeName, UnitCount,
           IsActive, SizeSqm, BedroomCount, BathroomCount, PriceModeName, PriceRuleId,
           AvailabilityRuleId, City, CreatedAtUtc, UpdatedAtUtc)
           — foglalható egységek (szobák/apartmanok) a szálláshelyek alatt.
 
-        vBookings(Id, WorkspaceId, ApartmentId, StartDate, EndDate, Nights, Adults, Children, Units,
+        vBookings(Id, WorkspaceId, ApartmentId, StartDate, EndDate, Nights, Adults, Children,
+          FreeChildren, Units,
           StatusName, SourceName, TotalPrice, TouristTaxAmount, OfferLabel, LastName, FirstName,
           Email, Phone, City, Zip, Country, Note, ArrivalWindow, RejectReason, CreatedAtUtc, DecidedAtUtc)
           — foglalások. StatusName: 'Függőben' | 'Jóváhagyott' | 'Elutasított' | 'Lemondott'.
           SourceName: 'Saját oldal' | 'Kézi' | 'Booking.com' | 'Airbnb' | 'Egyéb'.
           StartDate = érkezés, EndDate = távozás napja (az az éjszaka már NEM foglalt).
           A TotalPrice nem tartalmazza az idegenforgalmi adót (az a TouristTaxAmount).
+          FreeChildren = a szálláshely FreeChildAgeLimit-je alatti, díjmentes gyermekek száma
+          (nem számít bele a TotalPrice-ba, a Children-től külön kategória).
 
         vCalendarBlocks(Id, WorkspaceId, ApartmentId, StartDate, EndDate, Note, CreatedAtUtc)
           — kézi zárolások a naptárban (karbantartás, saját használat).

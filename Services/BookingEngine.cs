@@ -39,6 +39,10 @@ public class StayQuote
     /// <summary>Az IFA-t fizető vendégek száma (mentességi korhatár felettiek).</summary>
     public int TaxableGuests { get; set; }
 
+    /// <summary>Összes vendég (felnőtt + gyerek + díjmentes gyerek) — csak tájékoztató, az
+    /// árba a díjmentes gyerek nem számít bele.</summary>
+    public int TotalGuests { get; set; }
+
     public decimal GrandTotal => AccommodationTotal + TouristTaxAmount;
 
     /// <summary>null = foglalható; egyébként a hiba oka.</summary>
@@ -155,9 +159,11 @@ public class BookingEngine
     /// Tételes árkalkuláció egy tartózkodásra az időszakos árszabályokból:
     /// napi árak ártípus szerint csoportosítva, IFA külön soron, végösszeg.
     /// Ha nincsenek szabályok, a régi (hónap-alapú) árazásra esik vissza.
+    /// A freeChildren (a szálláshely FreeChildAgeLimit-je alatti gyermekek száma) díjmentes —
+    /// a fő/éj szorzóba nem számít bele, csak a vendéglétszám megjelenítésénél/kapacitásnál.
     /// </summary>
     public static StayQuote QuoteStay(Apartment unit, IReadOnlyList<RatePlan> plans, TouristTax? tax,
-        DateOnly start, DateOnly end, int adults, int children,
+        DateOnly start, DateOnly end, int adults, int children, int freeChildren = 0,
         IReadOnlyDictionary<DateOnly, decimal>? dayPrices = null, DateOnly? bookedOn = null)
     {
         var quote = new StayQuote();
@@ -173,6 +179,7 @@ public class BookingEngine
 
         // Ártípusonként és egységáranként gyűjtünk (a napi egyedi ár külön sor).
         var buckets = new Dictionary<(string Label, decimal Price), int>();
+        // A díjmentes gyermek (freeChildren) nem számít bele a fő/éj szorzóba.
         var guests = Math.Max(1, adults + children);
 
         for (var d = start; d < end; d = d.AddDays(1))
@@ -239,6 +246,7 @@ public class BookingEngine
         foreach (var ((label, price), count) in buckets.OrderByDescending(x => x.Value))
             quote.Lines.Add(new QuoteLine(label, count, price));
         quote.AccommodationTotal = quote.Lines.Sum(l => l.Total);
+        quote.TotalGuests = adults + children + freeChildren;
 
         // --- Idegenforgalmi adó: a mentességi korhatár miatt a gyerekeket nem számoljuk. ---
         if (tax is not null && tax.IsActive)

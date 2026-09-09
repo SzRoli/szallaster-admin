@@ -500,11 +500,12 @@ public class PropertiesController : Controller
             }
             else
             {
-                // Az új árszabályok egész egységre (szobára) szólnak — Ft / éj.
+                // Apartmanháznál a teljes egységet adjuk ki (Ft / éj); minden más típusnál
+                // a szállásdíj fő/éj alapú — ahány fő foglal, annyiszorosa az ár.
                 room = new Apartment
                 {
                     WorkspaceId = workspaceId, Property = property, Type = property.Type,
-                    PriceMode = PriceMode.PerNight
+                    PriceMode = property.Type == ApartmentType.Apartmanhaz ? PriceMode.PerNight : PriceMode.PerPerson
                 };
                 property.Rooms.Add(room);
             }
@@ -712,6 +713,8 @@ public class PropertiesController : Controller
         if (property is null) return NotFound();
 
         property.Currency = dto.Currency;
+        // Globális, minden szállástípusra érvényes: ez alatti korú gyermek díjmentes a szállásdíjban.
+        property.FreeChildAgeLimit = dto.FreeChildAgeLimit is int fc ? Math.Clamp(fc, 0, 100) : null;
 
         var roomIds = property.Rooms.Select(r => r.Id).ToHashSet();
         var errors = new Dictionary<string, string>();
@@ -911,7 +914,9 @@ public class PropertiesController : Controller
             WorkspaceId = property.WorkspaceId,
             Type = property.Type,
             Name = string.IsNullOrWhiteSpace(property.Name) ? Labels.Of(property.Type) : property.Name,
-            PriceMode = PriceMode.PerNight, // az új árszabályok egész egységre szólnak
+            // Apartmanháznál a teljes egységet adjuk ki (Ft / éj); minden más egy-egységes
+            // típusnál (Apartman, Faház, Nyaraló) a szállásdíj fő/éj alapú.
+            PriceMode = property.Type == ApartmentType.Apartmanhaz ? PriceMode.PerNight : PriceMode.PerPerson,
             IsActive = true,
             UpdatedAtUtc = DateTime.UtcNow
         });
@@ -987,6 +992,7 @@ public class PropertiesController : Controller
         },
         mealPrices = p.MealPrices(),
         conditionPrices = p.ConditionPrices(),
+        p.FreeChildAgeLimit,
         ratePlans = p.RatePlans.OrderBy(r => r.Id).Select(r => new
         {
             r.Id, r.ApartmentId, r.Name, r.SeasonLabel,
