@@ -29,6 +29,7 @@ public class BookingMailer
     /// <summary>A sablonokban használható jelölők (a szerkesztő felület is ezt listázza).</summary>
     public static readonly (string Token, string Description)[] Placeholders =
     {
+        ("{{foglalasSzam}}", "A foglalás 6 jegyű egyedi azonosítója"),
         ("{{vendegNev}}", "A vendég teljes neve"),
         ("{{apartman}}", "Az apartman neve"),
         ("{{erkezes}}", "Érkezés dátuma"),
@@ -96,6 +97,7 @@ public class BookingMailer
 
         var values = new Dictionary<string, string>
         {
+            ["foglalasSzam"] = booking.BookingNumber ?? "-",
             ["vendegNev"] = $"{booking.LastName} {booking.FirstName}",
             ["apartman"] = apartment.Name,
             ["erkezes"] = booking.StartDate.ToString("yyyy. MM. dd."),
@@ -131,6 +133,7 @@ public class BookingMailer
     /// </summary>
     public static Dictionary<string, string> SampleValues(EmailTemplateType type, string? partnerName = null) => new()
     {
+        ["foglalasSzam"] = "482913",
         ["vendegNev"] = "Minta Márton",
         ["apartman"] = "Levendula apartman",
         ["erkezes"] = "2026. 08. 10.",
@@ -179,6 +182,7 @@ public class BookingMailer
             Amint a szállásadó jóváhagyja, újabb emailben értesítünk.</p>
             <h3>A foglalás részletei</h3>
             <ul>
+              <li>Foglalási azonosító: <strong>{{foglalasSzam}}</strong></li>
               <li>Szállás: <strong>{{apartman}}</strong></li>
               <li>Érkezés: <strong>{{erkezes}}</strong> (check-in {{checkin}}-tól)</li>
               <li>Távozás: <strong>{{tavozas}}</strong> (check-out {{checkout}}-ig)</li>
@@ -198,6 +202,7 @@ public class BookingMailer
             <p>Örömmel értesítünk, hogy a foglalásodat a szállásadó <strong>jóváhagyta</strong>. Várunk szeretettel!</p>
             <h3>A foglalás részletei</h3>
             <ul>
+              <li>Foglalási azonosító: <strong>{{foglalasSzam}}</strong></li>
               <li>Szállás: <strong>{{apartman}}</strong></li>
               <li>Érkezés: <strong>{{erkezes}}</strong> (check-in {{checkin}}-tól)</li>
               <li>Távozás: <strong>{{tavozas}}</strong> (check-out {{checkout}}-ig)</li>
@@ -213,7 +218,8 @@ public class BookingMailer
             "Foglalásodat nem tudtuk elfogadni – {{apartman}}",
             """
             <h2>Kedves {{vendegNev}}!</h2>
-            <p>Sajnálattal értesítünk, hogy a(z) <strong>{{apartman}}</strong> szállásra leadott,
+            <p>Sajnálattal értesítünk, hogy a(z) <strong>{{apartman}}</strong> szállásra leadott
+            (azonosító: <strong>{{foglalasSzam}}</strong>),
             <strong>{{erkezes}} – {{tavozas}}</strong> időszakra szóló foglalásodat a szállásadó nem tudta elfogadni.</p>
             <p><strong>Indoklás:</strong> {{indoklas}}</p>
             <p>Kérjük, nézz körül másik időpontban — szeretettel várunk máskor!</p>

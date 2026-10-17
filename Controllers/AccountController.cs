@@ -252,31 +252,34 @@ public class AccountController : Controller
         return RedirectToAction("Index", "Home");
     }
 
+    // ---------- Admin: visszalépés a partner felületéről ----------
+
+    /// <summary>A partner nevében belépett admin visszatér a saját fiókjába. Csak akkor, ha a
+    /// cookie-ban rögzített eredeti fiók ma is admin (az Admin:Emails lista szerint).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize]
+    public async Task<IActionResult> StopImpersonation()
+    {
+        var adminId = User.ImpersonatorId();
+        if (adminId is null) return RedirectToAction("Index", "Dashboard");
+
+        var impersonatedName = User.Identity?.Name;
+        var admin = await _db.Partners.FirstOrDefaultAsync(p => p.Id == adminId);
+        if (admin is null || !_admin.IsAdmin(admin.Email))
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToAction(nameof(Login));
+        }
+
+        await _log.InfoAsync("AccountController.StopImpersonation", "Impersonate",
+            $"Admin ({admin.Email}) kilépett a partner felületéről: {impersonatedName}.");
+        await Impersonation.SignInPartnerAsync(HttpContext, admin, _admin, isPersistent: true);
+        return RedirectToAction("Subscriptions", "Admin");
+    }
+
     // ---------- Segéd ----------
 
-    private async Task SignInAsync(Partner partner, bool isPersistent)
-    {
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, partner.Id.ToString()),
-            new(ClaimTypes.Email, partner.Email),
-            new(ClaimTypes.Name, partner.DisplayName ?? partner.Email)
-        };
-
-        // Admin szerep, ha az email szerepel az appsettings Admin:Emails listájában.
-        if (_admin.IsAdmin(partner.Email))
-            claims.Add(new Claim(ClaimTypes.Role, "Admin"));
-
-        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-        var principal = new ClaimsPrincipal(identity);
-
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            principal,
-            new AuthenticationProperties
-            {
-                IsPersistent = isPersistent,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddDays(14)
-            });
-    }
+    private Task SignInAsync(Partner partner, bool isPersistent) =>
+        Impersonation.SignInPartnerAsync(HttpContext, partner, _admin, isPersistent);
 }

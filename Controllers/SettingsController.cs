@@ -2,6 +2,7 @@
 using foglalas.Data;
 using foglalas.Models;
 using foglalas.Services;
+using foglalas.Services.Ai;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -231,6 +232,58 @@ public class SettingsController : Controller
             subject = BookingMailer.Render(subject ?? "", values),
             html = BookingMailer.Render(htmlBody ?? "", values)
         });
+    }
+
+    /// <summary>Az AI-os sablon-tervező állapota: be van-e kapcsolva, és mennyi a mai keret.</summary>
+    [HttpGet]
+    public async Task<IActionResult> AiEmailStatus([FromServices] AiEmailTemplateService ai)
+    {
+        var partnerId = User.GetPartnerId()!.Value;
+        return Ok(new
+        {
+            enabled = ai.Enabled,
+            limit = ai.DailyLimit,
+            remaining = ai.Enabled ? await ai.RemainingTodayAsync(partnerId) : 0
+        });
+    }
+
+    /// <summary>
+    /// Email-sablon generálása AI-val a partner leírásából (a partner oldalának színeivel és a
+    /// rendszer jelölőivel). Nem ment: a szerkesztőbe tölti be, a partner ellenőrzi és menti.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AiGenerateEmail(EmailTemplateType type, string? description, bool reworkCurrent,
+        string? subject, string? htmlBody, [FromServices] AiEmailTemplateService ai)
+    {
+        if (!Enum.IsDefined(type)) return BadRequest(new { error = "Ismeretlen sablontípus." });
+        if (string.IsNullOrWhiteSpace(description) && !reworkCurrent)
+            return BadRequest(new { error = "Írd le, milyen legyen a levél." });
+
+        var partnerId = User.GetPartnerId()!.Value;
+        var workspaceId = await _workspace.GetIdAsync();
+
+        try
+        {
+            var draft = await ai.GenerateAsync(partnerId, workspaceId, type, description ?? "",
+                reworkCurrent ? subject : null, reworkCurrent ? htmlBody : null, HttpContext.RequestAborted);
+            await _log.InfoAsync("SettingsController.AiGenerateEmail", "Generate",
+                $"AI email-sablon generálva ({Labels.Of(type)}), mai keretből maradt: {draft.RemainingToday}.");
+            return Ok(new { subject = draft.Subject, html = draft.Html, warnings = draft.Warnings, remaining = draft.RemainingToday });
+        }
+        catch (AiLimitReachedException ex)
+        {
+            return StatusCode(429, new { error = ex.Message, remaining = 0 });
+        }
+        catch (Exception ex)
+        {
+            await _log.ErrorAsync("SettingsController.AiGenerateEmail", "AiFailed", "Az AI email-sablon generálás sikertelen.", ex);
+            return StatusCode(500, new
+            {
+                error = ex is AiEmailException ? ex.Message : "Az AI most nem elérhető. Próbáld meg pár perc múlva.",
+                remaining = await ai.RemainingTodayAsync(partnerId)
+            });
+        }
     }
 
     /// <summary>Teszt levél kiküldése a bejelentkezett partner saját email címére, minta-adatokkal.</summary>

@@ -25,17 +25,22 @@
             "partnerSlug": @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string?)ViewBag.PartnerSlug)),
             "isPublished": @(Model.IsPublished ? "true" : "false"),
             "pages": @Html.Raw((string)ViewBag.PagesJson),
-            "baseUrl": @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string)ViewBag.PublicBaseUrl))
+            "baseUrl": @Html.Raw(System.Text.Json.JsonSerializer.Serialize((string)ViewBag.PublicBaseUrl)),
+            "aiEdit": @(ViewBag.AiEdit == true ? "true" : "false")
         }
     </script>
 
     <div class="ed-topbar">
         <div class="ed-topbar-left">
-            <a href="/Dashboard" class="btn btn-sm btn-outline-light">← Oldalaim</a>
+            <a href="/Dashboard/Pages" class="btn btn-sm btn-outline-light">← Oldalaim</a>
             <span class="ed-title">@Model.Title</span>
         </div>
         <div class="ed-topbar-right">
             <span id="saveStatus" class="ed-save-status"></span>
+            @if (ViewBag.AiEdit == true)
+            {
+                <button id="btnAiEdit" class="btn btn-sm btn-info" title="Csak admin módban érhető el">✨ AI szerkesztés</button>
+            }
             <button id="btnPreviewTab" class="btn btn-sm btn-outline-light" title="Megnyitás másik monitoron, szinkronizálva">⧉ Preview másik ablakban</button>
             <button id="btnLive" class="btn btn-sm btn-outline-light" title="A publikált oldal megnyitása — itt a linkek/gombok is működnek">🌐 Élő oldal</button>
             <button id="btnPublish" class="btn btn-sm btn-warning">Publikálás</button>
@@ -63,6 +68,26 @@
         </section>
     </div>
 
+    @if (ViewBag.AiEdit == true)
+    {
+        @* AI-os szerkesztés (csak admin-mód) — az eredmény a szerkesztőbe töltődik, mentés a szokásos gombbal. *@
+        <div class="ed-ai" id="aiEditBox" hidden>
+            <div class="ed-ai-head">
+                <strong>✨ AI szerkesztés</strong>
+                <span class="ed-ai-badge">admin</span>
+                <button type="button" class="ed-ai-close" id="aiEditClose" title="Bezárás">✕</button>
+            </div>
+            <p class="ed-ai-hint">Írd le, mit változtasson az AI az oldalon vagy a közös designon (szövegek, szekciók, színek, menü...).
+                Az eredmény az előnézetben azonnal látszik; a „↶ Vissza” gombbal visszavonható.</p>
+            <textarea id="aiEditText" rows="6" maxlength="4000"
+                      placeholder="Pl. Írd át a hero címét hangulatosabbra, tegyél a Rólunk szekció után egy galériát a szállás fotóiból, és legyen a téma terrakotta színű."></textarea>
+            <div class="ed-ai-actions">
+                <button type="button" class="btn btn-sm btn-info" id="aiEditRun">✨ Végrehajtás</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="aiEditUndo" hidden>↶ Vissza</button>
+            </div>
+            <div class="ed-ai-msg" id="aiEditMsg"></div>
+        </div>
+    }
     <script src="~/js/editor.js" asp-append-version="true"></script>
 </body>
 </html>

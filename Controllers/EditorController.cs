@@ -60,6 +60,9 @@ public class EditorController : Controller
         // jelenik meg — az "Élő oldal" / publikálás utáni megnyitás ezért abszolút URL-t kell,
         // hogy kapjon, különben a relatív útvonal tévesen az admin domainre navigálna.
         ViewBag.PublicBaseUrl = (_appOptions.BaseUrl ?? "").TrimEnd('/');
+        // Az AI-os szerkesztés gombja csak admin-módban jelenik meg (a végpont is ellenőrzi).
+        ViewBag.AiEdit = User.IsAdminMode() && HttpContext.RequestServices
+            .GetRequiredService<foglalas.Services.Ai.AiPageEditService>().Enabled;
         ViewBag.PagesJson = System.Text.Json.JsonSerializer.Serialize(await _db.Pages
             .Where(p => p.WorkspaceId == workspaceId)
             .OrderBy(p => p.Title)
@@ -103,6 +106,47 @@ public class EditorController : Controller
 
         await _log.InfoAsync("EditorController.Save", "Update", $"Oldal mentve: '{page.Title}' (#{page.Id}).");
         return Json(new { ok = true, updatedAtUtc = page.UpdatedAtUtc });
+    }
+
+    /// <summary>
+    /// AI-os szerkesztés — KIZÁRÓLAG admin-módban (admin saját fiókja, vagy partner nevében
+    /// belépett admin); partner nem hívhatja. Nem ment: az átírt állapotot a szerkesztő tölti
+    /// be, a mentés/publikálás a szokásos gombokkal történik. Használata nem korlátozott.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AiEdit(int id, [FromBody] AiEditRequestDto request,
+        [FromServices] foglalas.Services.Ai.AiPageEditService ai)
+    {
+        if (!User.IsAdminMode()) return Forbid();
+        var page = await GetOwnedPageAsync(id);
+        if (page is null) return NotFound();
+        if (string.IsNullOrWhiteSpace(request?.Instruction))
+            return BadRequest(new { error = "Írd le, mit változtasson az AI." });
+
+        var workspaceId = await _workspace.GetIdAsync();
+        try
+        {
+            var result = await ai.EditAsync(workspaceId, page, request.State.Site, request.State.Page,
+                request.Instruction, HttpContext.RequestAborted);
+            await _log.InfoAsync("EditorController.AiEdit", "AiEdit",
+                $"AI-os oldalszerkesztés: '{page.Title}' (#{page.Id}) — {result.Summary}");
+            return Json(new { site = result.Site, page = result.Page, summary = result.Summary },
+                new System.Text.Json.JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+                    DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+                });
+        }
+        catch (foglalas.Services.Ai.AiEmailException ex)
+        {
+            return StatusCode(422, new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            await _log.ErrorAsync("EditorController.AiEdit", "AiFailed", "Az AI-os oldalszerkesztés sikertelen.", ex);
+            return StatusCode(500, new { error = "Az AI most nem elérhető. Próbáld meg pár perc múlva." });
+        }
     }
 
     [HttpPost]
@@ -200,4 +244,11 @@ public class EditorStateDto
 {
     public SiteContent Site { get; set; } = new();
     public PageContent Page { get; set; } = new();
+}
+
+/// <summary>Az AI-os szerkesztés kérése: az utasítás + a szerkesztő aktuális (akár még nem mentett) állapota.</summary>
+public class AiEditRequestDto
+{
+    public string Instruction { get; set; } = string.Empty;
+    public EditorStateDto State { get; set; } = new();
 }

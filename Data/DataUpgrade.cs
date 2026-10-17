@@ -23,6 +23,15 @@ public static class DataUpgrade
     /// A meglévő, átfedő tételeket (WiFi, Parkoló, Medence stb.) nem duplikáljuk.</summary>
     private static async Task EnsureAmenitiesAsync(AppDbContext db)
     {
+        // A töltőpont-tétel új nevet kapott (mellé díj adható meg) — a meglévő tételt
+        // nevezzük át, hogy a szálláshelyek bejelölései megmaradjanak.
+        var legacyEv = await db.Amenities.FirstOrDefaultAsync(a => a.Name == Amenity.LegacyEvChargingName);
+        if (legacyEv is not null && !await db.Amenities.AnyAsync(a => a.Name == Amenity.EvChargingName))
+        {
+            legacyEv.Name = Amenity.EvChargingName;
+            await db.SaveChangesAsync();
+        }
+
         var wanted = new (string Name, string? Icon, string Category, AmenityScope Scope)[]
         {
             // --- Szolgáltatások (szálláshely-szintű) ---
@@ -33,7 +42,7 @@ public static class DataUpgrade
             ("Reptéri transzfer", "🚐", "Szolgáltatások", AmenityScope.Property),
             ("Wellness részleg", "💆", "Szolgáltatások", AmenityScope.Property),
             ("Masszázs", "💆‍♀️", "Szolgáltatások", AmenityScope.Property),
-            ("Elektromos jármű töltőpont", "🔌", "Szolgáltatások", AmenityScope.Property),
+            (Amenity.EvChargingName, "🔌", "Szolgáltatások", AmenityScope.Property),
             ("Kerekesszékkel megközelíthető", "♿", "Szolgáltatások", AmenityScope.Property),
 
             // --- Szoba felszereltsége ---

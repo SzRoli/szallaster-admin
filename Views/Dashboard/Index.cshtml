@@ -102,7 +102,7 @@
                         @foreach (var b in Model.PendingBookings)
                         {
                             <li>
-                                <div class="who">@b.LastName @b.FirstName <span class="apt">· @b.Apartment?.Name</span></div>
+                                <div class="who">@b.LastName @b.FirstName <span class="apt">· @b.Apartment?.Name · @b.BookingNumber</span></div>
                                 <div class="when">@b.StartDate.ToString("yyyy.MM.dd.") – @b.EndDate.ToString("MM.dd.") · @(b.Adults + b.Children) fő</div>
                                 <div class="price">@b.TotalPrice.ToString("N0") Ft</div>
                             </li>
@@ -131,7 +131,7 @@
                         @foreach (var b in Model.UpcomingBookings)
                         {
                             <li>
-                                <div class="who">@b.LastName @b.FirstName <span class="apt">· @b.Apartment?.Name</span></div>
+                                <div class="who">@b.LastName @b.FirstName <span class="apt">· @b.Apartment?.Name · @b.BookingNumber</span></div>
                                 <div class="when">@b.StartDate.ToString("yyyy.MM.dd.") – @b.EndDate.ToString("MM.dd.") · @(b.Adults + b.Children) fő</div>
                                 <div class="price">@b.TotalPrice.ToString("N0") Ft</div>
                             </li>

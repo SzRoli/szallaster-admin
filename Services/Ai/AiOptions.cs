@@ -20,5 +20,8 @@ public class AiOptions
     /// <summary>Ennyi korábbi üzenetet küldünk vissza a modellnek a beszélgetésből.</summary>
     public int HistoryMessageLimit { get; set; } = 20;
 
+    /// <summary>Partnerenként naponta ennyi AI-os email-sablon generálás engedélyezett.</summary>
+    public int EmailDailyLimit { get; set; } = 10;
+
     public bool Enabled => !string.IsNullOrWhiteSpace(ApiKey);
 }

@@ -47,6 +47,8 @@ builder.Services.Configure<foglalas.Services.Ai.AiOptions>(builder.Configuration
 builder.Services.AddSingleton<foglalas.Services.Ai.AiKnowledgeBase>();
 builder.Services.AddScoped<foglalas.Services.Ai.AiQueryRunner>();
 builder.Services.AddScoped<foglalas.Services.Ai.AiAssistantService>();
+builder.Services.AddScoped<foglalas.Services.Ai.AiEmailTemplateService>();
+builder.Services.AddScoped<foglalas.Services.Ai.AiPageEditService>();
 builder.Services.AddHttpClient<foglalas.Services.Ai.OpenAiClient>(c => c.Timeout = TimeSpan.FromSeconds(90));
 
 // Időszakosan kiküldi az értékelés-kérő emaileket a lezárult, jóváhagyott foglalásokra.

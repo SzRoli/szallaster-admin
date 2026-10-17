@@ -35,7 +35,8 @@ public class ActivityLogger : IActivityLogger
             Level = level,
             Source = Trim(source, 256),
             Action = Trim(action, 64),
-            Message = Trim(message, 2000),
+            // A partner nevében dolgozó admin műveletei a partnerhez naplózódnak, de megjelölve.
+            Message = Trim(ctx?.User?.ImpersonatorEmail() is string by ? $"[Admin: {by}] {message}" : message, 2000),
             Detail = detail,
             PartnerId = GetPartnerId(ctx),
             RequestPath = Trim(ctx?.Request?.Path.Value, 512),

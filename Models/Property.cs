@@ -120,6 +120,16 @@ public class Property
     [Range(0, 100)]
     public int? FreeChildAgeLimit { get; set; }
 
+    /// <summary>Az elektromos autótöltés díja (a szállás pénznemében / kWh) — csak akkor
+    /// értelmezett, ha a szálláshely szolgáltatásai közt be van jelölve az
+    /// <see cref="Amenity.EvChargingName"/> tétel. Null = nincs megadva díj.</summary>
+    [Range(0, 1_000_000)]
+    public decimal? EvChargingPricePerKwh { get; set; }
+
+    /// <summary>A szálláshely címkéi (pl. „Akció”, „Új”) JSON-ben — lásd <see cref="PropertyTag"/>.
+    /// Legfeljebb egy lehet aktív: az jelenik meg a vendégoldali kártya képének bal felső sarkában.</summary>
+    public string? TagsJson { get; set; }
+
     // --- Étkezés- és feltétel-árak ---
     /// <summary>Étkezés-árak JSON-ben: MealPlans flag → Ft/fő/éj (pl. {"1":3500,"2":6500}).
     /// A felár minden vendégre és minden éjszakára rászámolva adódik a szoba árához
@@ -127,8 +137,8 @@ public class Property
     [MaxLength(500)]
     public string? MealPricesJson { get; set; }
 
-    /// <summary>Feltétel-felárak JSON-ben: BookingConditions flag → Ft, EGYSZERI fix díj
-    /// (nem fő/éj-arányos — a foglalásra csak egyszer adódik hozzá).
+    /// <summary>Feltétel-felárak JSON-ben: BookingConditions flag → { mode, amount }, ahol a
+    /// mód vagy a szállásár %-a, vagy Ft/fő/éj (lásd <see cref="ConditionPrice"/>).
     /// Ár nélküli feltétel minden kombóban benne van; árazott feltételből a
     /// vendégoldalon "vele / nélküle" kombók generálódnak.</summary>
     [MaxLength(1000)]
@@ -174,8 +184,157 @@ public class Property
     /// <summary>Étkezés-felárak (flag → Ft/fő/éj) a JSON-ból kibontva.</summary>
     public Dictionary<int, decimal> MealPrices() => FlagPrices.Parse(MealPricesJson);
 
-    /// <summary>Feltétel-felárak (flag → Ft/fő/éj) a JSON-ból kibontva.</summary>
-    public Dictionary<int, decimal> ConditionPrices() => FlagPrices.Parse(ConditionPricesJson);
+    /// <summary>Feltétel-felárak (flag → % vagy Ft/fő/éj) a JSON-ból kibontva.</summary>
+    public Dictionary<int, ConditionPrice> ConditionPrices() => ConditionPrice.Parse(ConditionPricesJson);
+
+    /// <summary>A címkék a JSON-ból kibontva.</summary>
+    public List<PropertyTag> Tags() => PropertyTag.Parse(TagsJson);
+
+    /// <summary>Az aktív (a vendégoldalon megjelenő) címke, ha van.</summary>
+    public PropertyTag? ActiveTag() => Tags().FirstOrDefault(t => t.Active);
+}
+
+/// <summary>A címke megjelenése a kártya képének bal felső sarkában.</summary>
+public enum PropertyTagStyle
+{
+    /// <summary>Masni / szalag a sarokban.</summary>
+    Ribbon = 0,
+
+    /// <summary>45 fokban átlósan átfutó, vastag sáv a sarkon.</summary>
+    Diagonal = 1
+}
+
+/// <summary>Egy szálláshely-címke: felirat + háttér- és betűszín + megjelenési forma.</summary>
+public sealed class PropertyTag
+{
+    /// <summary>Rövid, a szálláshelyen belül egyedi azonosító (a szerkesztéshez/törléshez).</summary>
+    public string Id { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public string BgColor { get; set; } = "#c0392b";
+    public string TextColor { get; set; } = "#ffffff";
+    public PropertyTagStyle Style { get; set; } = PropertyTagStyle.Ribbon;
+
+    /// <summary>Ez a címke jelenik meg a vendégoldalon (egyszerre legfeljebb egy).</summary>
+    public bool Active { get; set; }
+
+    public const int MaxTextLength = 30;
+    public const int MaxTags = 20;
+
+    private static readonly System.Text.RegularExpressions.Regex HexColor =
+        new("^#[0-9a-fA-F]{6}$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Csak #rrggbb színt engedünk tovább — a szín inline stílusba kerül.</summary>
+    public static string SafeColor(string? color, string fallback) =>
+        color is not null && HexColor.IsMatch(color) ? color : fallback;
+
+    public static List<PropertyTag> Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new List<PropertyTag>();
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<PropertyTag>>(json, JsonOptions)?
+                .Where(t => !string.IsNullOrWhiteSpace(t.Text))
+                .ToList() ?? new List<PropertyTag>();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return new List<PropertyTag>();
+        }
+    }
+
+    /// <summary>Tisztítás (üres felirat ki, hossz/szín korlát, egyetlen aktív) + JSON.</summary>
+    public static string? Serialize(IEnumerable<PropertyTag>? tags)
+    {
+        var activeSeen = false;
+        var clean = (tags ?? Enumerable.Empty<PropertyTag>())
+            .Where(t => !string.IsNullOrWhiteSpace(t.Text))
+            .Take(MaxTags)
+            .Select(t =>
+            {
+                var active = t.Active && !activeSeen;
+                activeSeen |= active;
+                var text = t.Text.Trim();
+                return new PropertyTag
+                {
+                    Id = string.IsNullOrWhiteSpace(t.Id) ? Guid.NewGuid().ToString("N")[..8] : t.Id.Trim(),
+                    Text = text.Length > MaxTextLength ? text[..MaxTextLength] : text,
+                    BgColor = SafeColor(t.BgColor, "#c0392b"),
+                    TextColor = SafeColor(t.TextColor, "#ffffff"),
+                    Style = Enum.IsDefined(t.Style) ? t.Style : PropertyTagStyle.Ribbon,
+                    Active = active
+                };
+            })
+            .ToList();
+        return clean.Count == 0 ? null : System.Text.Json.JsonSerializer.Serialize(clean, JsonOptions);
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions JsonOptions =
+        new(System.Text.Json.JsonSerializerDefaults.Web);
+}
+
+/// <summary>A feltétel-felár megadási módja.</summary>
+public enum ConditionPriceMode
+{
+    /// <summary>Ft (vagy €) / fő / éj — minden vendégre és minden éjszakára rászámolva.</summary>
+    PerPersonPerNight = 0,
+
+    /// <summary>A szállás árának ennyi %-a.</summary>
+    Percent = 1
+}
+
+/// <summary>Egy foglalási feltétel felára: a szállásár %-a vagy Ft/fő/éj.</summary>
+public sealed class ConditionPrice
+{
+    /// <summary>A varázslóból kivezetett feltételek (ingyenes lemondás, azonnali és helyszíni
+    /// fizetés) — ezek nem választhatók, és a régi adatokból sem olvassuk be őket.</summary>
+    public const BookingConditions Retired = BookingConditions.FreeCancellation
+        | BookingConditions.InstantPayment | BookingConditions.OnSitePayment;
+
+    public ConditionPriceMode Mode { get; set; }
+    public decimal Amount { get; set; }
+
+    /// <summary>A felár összege a tartózkodásra: % esetén a szállásárból, Ft/fő/éj esetén
+    /// a létszámból és az éjszakák számából.</summary>
+    public decimal SurchargeFor(decimal stayPrice, int guests, int nights) => Mode == ConditionPriceMode.Percent
+        ? stayPrice * Amount / 100m
+        : Amount * Math.Max(1, guests) * Math.Max(0, nights);
+
+    /// <summary>JSON → szótár. A régi formátum (flag → szám) Ft/fő/éj értékként olvasódik be.</summary>
+    public static Dictionary<int, ConditionPrice> Parse(string? json)
+    {
+        var result = new Dictionary<int, ConditionPrice>();
+        if (string.IsNullOrWhiteSpace(json)) return result;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (!int.TryParse(prop.Name, out var flag) || (flag & (int)Retired) != 0) continue;
+                var price = prop.Value.ValueKind == System.Text.Json.JsonValueKind.Number
+                    ? new ConditionPrice { Mode = ConditionPriceMode.PerPersonPerNight, Amount = prop.Value.GetDecimal() }
+                    : System.Text.Json.JsonSerializer.Deserialize<ConditionPrice>(prop.Value, JsonOptions);
+                if (price is { Amount: > 0 }) result[flag] = price;
+            }
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException)
+        {
+            return new Dictionary<int, ConditionPrice>();
+        }
+        return result;
+    }
+
+    public static string? Serialize(IReadOnlyDictionary<int, ConditionPrice>? prices)
+    {
+        var filtered = prices?
+            .Where(kv => kv.Value is { Amount: > 0 } && (kv.Key & (int)Retired) == 0)
+            .ToDictionary(kv => kv.Key, kv => kv.Value);
+        return filtered is null || filtered.Count == 0
+            ? null
+            : System.Text.Json.JsonSerializer.Serialize(filtered, JsonOptions);
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions JsonOptions =
+        new(System.Text.Json.JsonSerializerDefaults.Web);
 }
 
 /// <summary>Flag → ár (Ft/fő/éj) szótárak JSON-kezelése (étkezés- és feltétel-felárak).</summary>

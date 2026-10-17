@@ -57,7 +57,8 @@ public class CalendarController : Controller
         // (az új időszakos árszabályok a szálláshelyen élnek).
         await _db.Entry(vm.Selected).Reference(a => a.AvailabilityRule).LoadAsync();
         await _db.Entry(vm.Selected).Reference(a => a.PriceRule).Query().Include(r => r.Items).LoadAsync();
-        await _db.Entry(vm.Selected).Reference(a => a.Property).Query().Include(p => p.RatePlans).LoadAsync();
+        await _db.Entry(vm.Selected).Reference(a => a.Property).Query()
+            .Include(p => p.RatePlans).ThenInclude(r => r.OccupancyPrices).LoadAsync();
         await _db.Entry(vm.Selected).Collection(a => a.Offers).Query()
             .Include(o => o.Rates).LoadAsync();
 
@@ -107,6 +108,7 @@ public class CalendarController : Controller
                     : BookingEngine.UnitNightPrice(vm.Selected, d, dayPrices),
                 PricePerPerson = !vm.Selected.Offers.Any() || vm.Selected.Offers.All(o => o.PriceMode == PriceMode.PerPerson),
                 HasOverride = dayPrices.ContainsKey(d)
+                              || BookingEngine.HasDayOverride(BookingEngine.PlansOf(vm.Selected), vm.Selected.Id, d)
             };
             vm.Days.Add(cell);
         }
@@ -168,6 +170,296 @@ public class CalendarController : Controller
         }
 
         return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!);
+    }
+
+    /// <summary>
+    /// Tömeges árszerkesztés szabály létrehozása nélkül: ugyanazok a mezők, mint az árszabálynál
+    /// (létszám szerinti árak, min/max fő, min/max éjszaka, előfoglalás, rés-kitöltés), de a
+    /// beállítás közvetlenül a kijelölt napokra íródik, napi felülírásként
+    /// (<see cref="RatePlan.IsDayOverride"/>). Ezek a varázsló Árak táblázatában nem jelennek meg;
+    /// ahol egy napra van ilyen, ott a normál szabályok arra a napra nem számítanak. Egy nap újbóli
+    /// szerkesztése felülírja a korábbi beállítását. <paramref name="clear"/> esetén a kijelölt
+    /// napok felülírásai törlődnek, és a napok visszaállnak a szabály szerinti árra.
+    /// Az egynapos egyedi ár (<see cref="DayPrice"/>) is törlődik az érintett napokról, különben
+    /// az erősebb lenne a most megadott árnál.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveBulkDayPrices(int apartmentId, WizardRatePlanDto plan, bool clear, string? returnUrl)
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var redirect = LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!);
+
+        var apartment = await _db.Apartments.FirstOrDefaultAsync(a => a.Id == apartmentId && a.WorkspaceId == workspaceId);
+        if (apartment?.PropertyId is not int propertyId) return NotFound();
+
+        var template = BulkPlanFrom(propertyId, apartmentId, plan, requirePrices: !clear, out var error);
+        if (template is null)
+        {
+            TempData["Error"] = error;
+            return redirect;
+        }
+        if (plan.EndDate.DayNumber - plan.StartDate.DayNumber > 730)
+        {
+            TempData["Error"] = "Egyszerre legfeljebb két évnyi időszak szerkeszthető.";
+            return redirect;
+        }
+
+        // Az érintett napok: a tartomány kijelölt naptípusú napjai (a szabályokkal azonos logika).
+        var affected = new SortedSet<DateOnly>();
+        for (var d = plan.StartDate; d <= plan.EndDate; d = d.AddDays(1))
+            if (template.AppliesTo(d)) affected.Add(d);
+        if (affected.Count == 0)
+        {
+            TempData["Error"] = "A megadott időszakban nincs a kijelölt napokra eső nap.";
+            return redirect;
+        }
+
+        // A meglévő felülírásokból kivágjuk az érintett napokat: a megmaradó, összefüggő
+        // napsorozatok az eredeti beállítással új darabként élnek tovább.
+        var overlapping = await _db.RatePlans.Include(r => r.OccupancyPrices)
+            .Where(r => r.IsDayOverride && r.ApartmentId == apartmentId
+                        && r.StartDate <= plan.EndDate && r.EndDate >= plan.StartDate)
+            .ToListAsync();
+        var clearedDays = 0;
+        foreach (var old in overlapping)
+        {
+            var kept = new List<DateOnly>();
+            for (var d = old.StartDate; d <= old.EndDate; d = d.AddDays(1))
+            {
+                if (!old.AppliesTo(d)) continue;
+                if (affected.Contains(d)) clearedDays++;
+                else kept.Add(d);
+            }
+            foreach (var (from, to) in Runs(kept))
+                _db.RatePlans.Add(CloneOverride(old, from, to));
+            _db.RatePlans.Remove(old);
+        }
+
+        var dayPrices = await _db.DayPrices
+            .Where(p => p.ApartmentId == apartmentId && p.Date >= plan.StartDate && p.Date <= plan.EndDate)
+            .ToListAsync();
+        _db.DayPrices.RemoveRange(dayPrices.Where(p => affected.Contains(p.Date)));
+
+        if (!clear)
+        {
+            foreach (var (from, to) in Runs(affected))
+                _db.RatePlans.Add(CloneOverride(template, from, to));
+        }
+
+        await _db.SaveChangesAsync();
+        if (clear)
+        {
+            await _log.InfoAsync("CalendarController.SaveBulkDayPrices", "Delete",
+                $"Tömeges árszerkesztés törlése: apartman #{apartmentId}, {plan.StartDate}–{plan.EndDate}, {clearedDays} nap.");
+            TempData["Message"] = $"{affected.Count} nap visszaállítva a szabály szerinti árra.";
+        }
+        else
+        {
+            await _log.InfoAsync("CalendarController.SaveBulkDayPrices", "Update",
+                $"Tömeges árszerkesztés: apartman #{apartmentId}, {plan.StartDate}–{plan.EndDate}, {affected.Count} nap.");
+            TempData["Message"] = $"{affected.Count} nap ára és feltételei frissítve.";
+        }
+        return redirect;
+    }
+
+    /// <summary>
+    /// Tömeges árazás "Új árszabály" módja: árszabály létrehozása egy adott szobára a naptárból —
+    /// ugyanazokat a mezőket tölti ki, mint a varázsló Árak lépésének popupja (ld.
+    /// PropertiesController.SaveRates). A meglévő szabályok szerkesztése/törlése továbbra is ott,
+    /// a táblázatban történik.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveBulkPricing(int apartmentId, WizardRatePlanDto plan, string? returnUrl)
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var redirect = LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!);
+
+        var apartment = await _db.Apartments.FirstOrDefaultAsync(a => a.Id == apartmentId && a.WorkspaceId == workspaceId);
+        if (apartment?.PropertyId is not int propertyId) return NotFound();
+
+        // Hatókör: csak erre a szobára, vagy (üres ApartmentId) a szálláshely minden szobájára.
+        var scopeId = plan.ApartmentId;
+        if (scopeId is int sid && sid != apartmentId
+            && !await _db.Apartments.AnyAsync(a => a.Id == sid && a.PropertyId == propertyId))
+            scopeId = apartmentId;
+
+        var built = BulkPlanFrom(propertyId, apartmentId, plan, requirePrices: true, out var error);
+        if (built is null)
+        {
+            TempData["Error"] = error;
+            return redirect;
+        }
+        built.ApartmentId = scopeId;
+
+        if (plan.Id > 0)
+        {
+            // Meglévő szabály módosítása (a varázsló táblázatában is ugyanez a szabály változik).
+            var existing = await _db.RatePlans.Include(r => r.OccupancyPrices)
+                .FirstOrDefaultAsync(r => r.Id == plan.Id && r.PropertyId == propertyId && !r.IsDayOverride);
+            if (existing is null) return NotFound();
+
+            existing.ApartmentId = built.ApartmentId;
+            existing.StartDate = built.StartDate;
+            existing.EndDate = built.EndDate;
+            existing.Days = built.Days;
+            existing.MinNights = built.MinNights;
+            existing.AllowGapFill = built.AllowGapFill;
+            existing.MaxNights = built.MaxNights;
+            existing.MinLeadDays = built.MinLeadDays;
+            existing.MaxLeadDays = built.MaxLeadDays;
+            existing.MinOccupancy = built.MinOccupancy;
+            existing.MaxOccupancy = built.MaxOccupancy;
+            existing.OccupancyPrices.Clear();
+            foreach (var op in built.OccupancyPrices) existing.OccupancyPrices.Add(op);
+
+            await _db.SaveChangesAsync();
+            await _log.InfoAsync("CalendarController.SaveBulkPricing", "Update",
+                $"Árszabály módosítva a naptárból: #{existing.Id}, {existing.StartDate}–{existing.EndDate}.");
+            TempData["Message"] = "Árszabály módosítva.";
+            return redirect;
+        }
+
+        _db.RatePlans.Add(built);
+        await _db.SaveChangesAsync();
+        await _log.InfoAsync("CalendarController.SaveBulkPricing", "Create",
+            $"Tömeges árazás: apartman #{apartmentId}, {built.StartDate}–{built.EndDate}.");
+        TempData["Message"] = "Árszabály létrehozva.";
+        return redirect;
+    }
+
+    /// <summary>Egy árszabály törlése a naptár tömeges árazás popupjából (a varázsló táblázatából
+    /// is eltűnik). Napi felülírást nem töröl — azokat a "Vissza a szabály szerinti árra" kezeli.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteRatePlan(int apartmentId, [FromForm(Name = "Plan.Id")] int planId, string? returnUrl)
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var redirect = LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!);
+
+        var apartment = await _db.Apartments.FirstOrDefaultAsync(a => a.Id == apartmentId && a.WorkspaceId == workspaceId);
+        if (apartment?.PropertyId is not int propertyId) return NotFound();
+
+        var plan = await _db.RatePlans.FirstOrDefaultAsync(r => r.Id == planId && r.PropertyId == propertyId && !r.IsDayOverride);
+        if (plan is null) return NotFound();
+
+        _db.RatePlans.Remove(plan);
+        await _db.SaveChangesAsync();
+        await _log.InfoAsync("CalendarController.DeleteRatePlan", "Delete",
+            $"Árszabály törölve a naptárból: #{planId}, {plan.StartDate}–{plan.EndDate}.");
+        TempData["Message"] = "Árszabály törölve.";
+        return redirect;
+    }
+
+    /// <summary>
+    /// Az adott napon a szobára ténylegesen érvényes szabály (vagy napi felülírás) azonosítója —
+    /// a tömeges árazás popup ebből tölti ki előre a mezőket. Ugyanaz a sorrend, mint az
+    /// árazásnál: napi felülírás → szoba-specifikus → szűkebb időszak.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> EffectivePlan(int apartmentId, DateOnly date)
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var apartment = await _db.Apartments.FirstOrDefaultAsync(a => a.Id == apartmentId && a.WorkspaceId == workspaceId);
+        if (apartment?.PropertyId is not int propertyId) return NotFound();
+
+        var plans = await _db.RatePlans
+            .Where(r => r.PropertyId == propertyId && (r.ApartmentId == null || r.ApartmentId == apartmentId)
+                        && r.StartDate <= date && r.EndDate >= date)
+            .ToListAsync();
+        var overridden = BookingEngine.HasDayOverride(plans, apartmentId, date);
+        var best = plans
+            .Where(r => r.AppliesTo(date) && (!overridden || r.IsDayOverride))
+            .OrderByDescending(r => r.ApartmentId is not null)
+            .ThenBy(r => r.RangeDays)
+            .FirstOrDefault();
+        return Json(new { id = best?.Id });
+    }
+
+    /// <summary>A tömeges árazás popup űrlapjából épített (még nem mentett) szabály, vagy null
+    /// és hibaüzenet, ha az űrlap hibás.</summary>
+    private static RatePlan? BulkPlanFrom(int propertyId, int apartmentId, WizardRatePlanDto plan, bool requirePrices, out string? error)
+    {
+        error = null;
+        if (plan.EndDate < plan.StartDate) error = "A záró dátum nem lehet a kezdő dátum előtt.";
+        else if ((plan.Days & (int)RuleDays.All) == 0) error = "Legalább egy napot ki kell jelölni.";
+        else if (requirePrices && plan.MaxOccupancy < Math.Max(1, plan.MinOccupancy)) error = "A max. létszám nem lehet kisebb a minimumnál.";
+        else if (requirePrices && !plan.Prices.Any(x => x.GuestCount >= plan.MinOccupancy && x.GuestCount <= plan.MaxOccupancy && x.Price > 0))
+            error = "Legalább egy létszámhoz meg kell adni árat.";
+        if (error is not null) return null;
+
+        var rule = new RatePlan
+        {
+            PropertyId = propertyId,
+            ApartmentId = apartmentId,
+            StartDate = plan.StartDate,
+            EndDate = plan.EndDate,
+            Days = (RuleDays)(plan.Days & (int)RuleDays.All),
+            MinNights = Math.Clamp(plan.MinNights, 1, 365),
+            AllowGapFill = plan.AllowGapFill,
+            MaxNights = plan.MaxNights is int mn ? Math.Clamp(mn, 1, 365) : null,
+            MinLeadDays = Math.Clamp(plan.MinLeadDays, 0, 365),
+            MaxLeadDays = plan.MaxLeadDays is int ml ? Math.Clamp(ml, 1, 730) : null,
+            MinOccupancy = Math.Max(1, plan.MinOccupancy),
+            MaxOccupancy = Math.Max(Math.Max(1, plan.MinOccupancy), plan.MaxOccupancy)
+        };
+
+        foreach (var priceDto in plan.Prices)
+        {
+            if (priceDto.GuestCount < rule.MinOccupancy || priceDto.GuestCount > rule.MaxOccupancy) continue;
+            if (priceDto.Price <= 0) continue;
+            rule.OccupancyPrices.Add(new RatePlanOccupancyPrice
+            {
+                GuestCount = priceDto.GuestCount,
+                Price = priceDto.Price,
+                GapFillSurchargePercent = rule.AllowGapFill && priceDto.GapFillSurchargePercent > 0
+                    ? Math.Clamp(priceDto.GapFillSurchargePercent.Value, 0, 500) : null
+            });
+        }
+        return rule;
+    }
+
+    /// <summary>Egy szabály beállításainak másolata napi felülírásként a [from, to] napokra.</summary>
+    private static RatePlan CloneOverride(RatePlan source, DateOnly from, DateOnly to)
+    {
+        var copy = new RatePlan
+        {
+            PropertyId = source.PropertyId,
+            ApartmentId = source.ApartmentId,
+            IsDayOverride = true,
+            StartDate = from,
+            EndDate = to,
+            Days = RuleDays.All,
+            MinNights = source.MinNights,
+            AllowGapFill = source.AllowGapFill,
+            MaxNights = source.MaxNights,
+            MinLeadDays = source.MinLeadDays,
+            MaxLeadDays = source.MaxLeadDays,
+            MinOccupancy = source.MinOccupancy,
+            MaxOccupancy = source.MaxOccupancy
+        };
+        foreach (var op in source.OccupancyPrices)
+            copy.OccupancyPrices.Add(new RatePlanOccupancyPrice
+            {
+                GuestCount = op.GuestCount,
+                Price = op.Price,
+                GapFillSurchargePercent = op.GapFillSurchargePercent
+            });
+        return copy;
+    }
+
+    /// <summary>Rendezett napokból az egymást követő napok összefüggő [from, to] sorozatai.</summary>
+    private static IEnumerable<(DateOnly From, DateOnly To)> Runs(IEnumerable<DateOnly> sortedDays)
+    {
+        DateOnly? from = null, prev = null;
+        foreach (var d in sortedDays)
+        {
+            if (prev is DateOnly p && d == p.AddDays(1)) { prev = d; continue; }
+            if (from is DateOnly f) yield return (f, prev!.Value);
+            from = prev = d;
+        }
+        if (from is DateOnly last) yield return (last, prev!.Value);
     }
 
     // ---------- Egy napos zárolás / feloldás ----------
@@ -286,7 +578,7 @@ public class CalendarController : Controller
 
         await _mailer.SendAsync(booking, EmailTemplateType.BookingConfirmed);
         await _log.InfoAsync("CalendarController.Approve", "Confirm",
-            $"Foglalás jóváhagyva: #{booking.Id} ({booking.LastName} {booking.FirstName}, {booking.StartDate}–{booking.EndDate}).");
+            $"Foglalás jóváhagyva: {booking.BookingNumber} (#{booking.Id}, {booking.LastName} {booking.FirstName}, {booking.StartDate}–{booking.EndDate}).");
 
         TempData["Message"] = "Foglalás jóváhagyva, a vendég emailben értesült. A takarítási blokk bekerült a naptárba.";
         return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!);

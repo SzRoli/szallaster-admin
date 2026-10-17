@@ -13,7 +13,7 @@ namespace foglalas.Services;
 /// </summary>
 public static class ChangeLog
 {
-    public const string CurrentVersion = "0.25.1";
+    public const string CurrentVersion = "0.31.0";
 
     public static readonly IReadOnlyList<ReleaseNote> Releases = new List<ReleaseNote>
     {
@@ -332,6 +332,64 @@ public static class ChangeLog
         {
             new(Fixed, "A vendégportál (szallaster.hu) szállás- és foglalási oldalai hibaüzenettel álltak le („Invalid column name 'CleanerEmail'…”). A takarítás áthelyezése a naptár-szabályról a szálláshelyre az adatbázisban megtörtént, a portál adatmodellje viszont még a közben törölt oszlopokat kérte le. A portál modellje követi az adminét: a takarítás a szálláshelyen él."),
             new(Changed, "A portálon a takarítási hossz is a szálláshelyről jön (szoba-felülbírálás → szálláshely → 120 perc), így az új foglalásra mentett takarítási pillanatkép ugyanazt az értéket rögzíti, amit a partner az adminban beállított."),
+        }),
+        new("0.26.0", new DateOnly(2026, 9, 9), "Díjmentes kisgyermek a foglalásnál", new List<ChangeItem>
+        {
+            new(Added, "A vendégportálon a felnőtt és gyermek mellett megjelenik egy harmadik vendég-kategória: „X éves alatti gyermek” — ahol X a szálláshely regisztrációjában (varázsló) megadott díjmentes korhatár. Csak azoknál a szállásoknál látszik, ahol a partner megadta ezt a korhatárt."),
+            new(Added, "A díjmentes gyermekekből legfeljebb annyi választható, ahány kiságy elfér: a szűrőben a szálláshely összes kiságyának száma a felső határ, a szobák kiválasztásakor pedig a ténylegesen kiválasztott szobák kiságy-kapacitása. Ha nem fér el mind, a foglalás összesítője figyelmeztet és a „Foglalás véglegesítése” gomb nem aktív."),
+            new(Added, "A szobakártyán és a „Szabad helyek” táblázatban látszik, hány kiságy tehető az adott szobába, és milyen korhatárig díjmentes a gyermek."),
+            new(Changed, "A díjmentes gyermek nem számít bele a szállásdíjba (a fő/éj árazásba) és a szoba férőhelyébe sem — külön, a kiságyak számából fogy. A foglalási űrlap összesítője, a hátralévő lépések és a mentett foglalás is külön kezeli (Booking.FreeChildren), így a partner a naptárban látja, hány kiságyat kell előkészítenie."),
+            new(Fixed, "Ha a szálláshelyhez nincs kiságyazható szoba (vagy a partner nem adott meg korhatárt), a mező meg sem jelenik — a szerver pedig visszautasítja a kézzel átírt kérést is („A kiválasztott szobákba legfeljebb N kiságy fér el”)."),
+            new(Fixed, "A díjmentes korhatár (Properties.FreeChildAgeLimit) és a foglalás kiságyas gyermek-száma (Bookings.FreeChildren) oszlopokhoz hiányzott az adatbázis-migráció: az éles adatbázisban léteztek, egy frissen felépített adatbázisban viszont nem jöttek volna létre. A migráció visszakerült a projektbe (AddPricingChildFreeAgeAndFreeChildren), létezés-ellenőrzéssel — a meglévő adatbázisokon nem csinál semmit."),
+        }),
+        new("0.26.1", new DateOnly(2026, 9, 26), "Portál: új árszabály-modell követése", new List<ChangeItem>
+        {
+            new(Fixed, "A vendégportál (szallaster.hu) oldalai hibaüzenettel álltak le („Invalid column name 'AllYear' … 'WeekdayPrice'”). Az árszabályok dátumtartományos, létszám szerinti átalakítása (RatePlanDateRangeOccupancyAndDayFlags migráció) az adatbázisban lefutott, a portál adatmodellje viszont még a törölt oszlopokat kérte le. A portál árszabály-modellje és árazó motorja követi az adminét."),
+            new(Changed, "A portál foglalhatóság-ellenőrzése a szobára jutó fizető vendégszám alapján választja ki az árszabályt, és a létszám szerinti árakat (RatePlanOccupancyPrices) is betölti."),
+        }),
+        new("0.27.0", new DateOnly(2026, 9, 26), "Portál: létszám szerinti szobaválasztás", new List<ChangeItem>
+        {
+            new(Changed, "A szállásoldalon csak azok a szobák jelennek meg, amelyekkel a kért létszám pontosan elszállásolható — mindegyik szobába csak olyan létszám kerülhet, amelyre a partner az árszabályban árat töltött ki. Több szoba együtt is kiadhatja a létszámot (pl. két 5 fős szoba 10 főre); ha semmilyen összeállítás nem jó, a lista helyett magyarázat jelenik meg."),
+            new(Changed, "A szobasor ára a tényleges létszám kitöltött árából számol (a kért létszámig a legnagyobb árazott létszám), nem a létszámtól független legolcsóbb árból. A foglaláskor a vendégek egységenként a kitöltött árú létszámokra oszlanak el."),
+            new(Changed, "A kereső találati listájában is megjelenik a szállás, ha a létszám csak több szobával fér el — eddig egyetlen szobának kellett befogadnia mindenkit."),
+            new(Added, "Ha egy szobatípusból csak egy egység szabad, nincs darabszám-lenyíló: a „Kiválasztom” gombbal választható ki (újra kattintva visszavonható)."),
+            new(Changed, "A foglalási összesítő és a „Foglalás véglegesítése” gomb az oldalsávból közvetlenül a szobalista alá került, görgetés közben a képernyő alján marad, így a kiválasztás után azonnal látszik."),
+        }),
+        new("0.28.0", new DateOnly(2026, 9, 26), "Foglalási azonosító és szállásadói értesítő", new List<ChangeItem>
+        {
+            new(Added, "Minden foglalás 6 jegyű, csak számokból álló egyedi azonosítót kap (pl. 482913). Megjelenik a vendég emailjeiben, a visszaigazoló oldalon, a naptárban és a vezérlőpulton; a sablonokban a {{foglalasSzam}} jelölővel használható. A meglévő foglalások is kaptak azonosítót (AddBookingNumber migráció)."),
+            new(Added, "Új foglaláskor a szállásadó is kap egy értesítő emailt minden fontos adattal: azonosító, szállás és szoba, érkezés–távozás, vendégszám, a vendég neve, email címe, telefonszáma, címe, megjegyzése, valamint a szállásdíj, az idegenforgalmi adó és a végösszeg. Címzett a partner fiókjának email címe és — ha eltér — a szállás kapcsolattartói címe. Több szobás foglalásról egy összesítő megy."),
+            new(Changed, "A szallaster.hu és a partnerek saját oldalai alapból magyarul jelennek meg; a böngésző nyelvi beállítása már nem vált automatikusan angolra vagy németre, csak a nyelvváltó."),
+            new(Changed, "A szolgáltatások mellől kikerültek a piktogramok (és az üres helyük) a szállásoldalon és a szoba részletoldalán."),
+            new(Changed, "A szállásoldal adatsávjában a szobák száma helyett a „Maximum férőhelyek száma: x fő” szerepel (a szobák ágyhelyei × darabszám)."),
+        }),
+        new("0.28.1", new DateOnly(2026, 9, 27), "Kért szobaszám ellenőrzése", new List<ChangeItem>
+        {
+            new(Added, "Ha a vendég a szűrőben (dátum, létszám, szobaszám) több szobát kér, mint amennyi a kiválasztott időszakra szabad, a szállásoldal és a szoba részletoldala azonnal jelzi: „Nincs elérhető X szoba a megadott feltételekkel”, a szabad szobák számával — nem kell a szobaválasztásig eljutnia. Eddig a szobaszám-szűrő nem volt figyelembe véve."),
+        }),
+        new("0.29.0", new DateOnly(2026, 9, 27), "Feltétel-felárak %-ban vagy Ft/fő/éj", new List<ChangeItem>
+        {
+            new(Changed, "A foglalási feltételek felára választhatóan a szállás árának %-a vagy fix összeg Ft/fő/éj (eddig egyszeri fix díj volt). A korábban megadott fix díjak Ft/fő/éj értékként élnek tovább — érdemes átnézni őket."),
+            new(Changed, "Kikerült a feltételek közül az ingyenes lemondás, az „Azonnali fizetés szükséges” és a helyszíni fizetés; a meglévő szobákról is lekerültek (RetireBookingConditions migráció)."),
+            new(Changed, "A rugalmas átfoglalás mellett megjelenik: „(átfoglalás esetén egyeztessen a szállásfoglalóval)”."),
+            new(Added, "Naptár → „Tömeges árszerkesztés”: ugyanaz az ár-szerkesztő, mint a varázsló Árak lépésén (időszak, napok, min/max fő, 1 fő / 2 fő… ár, min/max éjszaka, előfoglalás, rövidebb foglalás felára), de alapból nem hoz létre szabályt: a beállítás közvetlenül a kijelölt napokra íródik (AddRatePlanDayOverride migráció). Ezeken a napokon a szabályok helyett ez érvényes, a varázsló szabálytáblázatában nem jelenik meg, és a „Vissza a szabály szerinti árra” gombbal visszaállítható. Ugyanebben a popupban hozható létre új szabály is."),
+            new(Added, "Tömeges árazás popup egy űrlappal: a „Mit szeretnél?” lenyílóban alapból a tömeges árszerkesztés van kiválasztva — a kezdő dátum megadásakor az aznap érvényes beállítással töltődik ki, mentéskor csak a kijelölt napok íródnak felül, a szabály nem változik. Ugyanitt választható az új árszabály létrehozása, vagy egy meglévő árszabály, ami közvetlenül szerkeszthető, duplikálható és törölhető (hatókör: csak ez a szoba / minden szoba). A naptárban egy napra kattintva is megnyitható erre a napra."),
+            new(Added, "Varázsló → Árak: „Duplikálás” gomb a szabályok táblázatában — egy meglévő szabály másolatából indít új szabályt."),
+        }),
+        new("0.30.0", new DateOnly(2026, 10, 1), "Töltési díj, galéria-feliratok és -csoportok, szállás-címkék, AI email-sablon", new List<ChangeItem>
+        {
+            new(Added, "Varázsló → Szolgáltatás: az „Elektromos autótöltési lehetőség” (a korábbi „Elektromos jármű töltőpont” új neve) bejelölésekor megadható a díja (Ft/kWh) — a vendégoldalon a szolgáltatások közt a díjjal együtt jelenik meg (AddPropertyEvChargingAndTags migráció)."),
+            new(Changed, "Több szobás szállásnál (vendégház, panzió) a vendégoldali szolgáltatás-listában a szálláshely-szintű szolgáltatások (parkoló, autótöltés...) is megjelennek, nem csak a szobákéi."),
+            new(Added, "Weboldal-szerkesztő → Galéria: minden képhez felirat adható, ami a kép jobb alsó sarkában jelenik meg; a galérián belül csoportok is létrehozhatók (pl. „X hotel”, alatta a képei, majd „Y hotel”...). A felirat és a csoportok együtt is használhatók."),
+            new(Added, "Szálláshelyek → „🏷 Címkék”: szállásonként tetszőleges címke (felirat, háttér- és betűszín, masni vagy 45°-os átlós sáv) hozható létre, módosítható és törölhető; a kiválasztott aktív címke a foglalási oldal „Szállásaink” kártyáján, a kép bal felső sarkában jelenik meg. A kártyán a kijelölt borítókép látszik (eddig mindig az első kép)."),
+            new(Added, "Email sablonok → „✨ Tervezd meg AI-val”: leírás alapján az AI megtervezi a levél tárgyát és HTML törzsét a partner weboldalának színeivel és a rendszer jelölőivel ({{vendegNev}}, {{erkezes}}, {{ar}}...). Az eredmény a szerkesztőbe töltődik (visszavonható), mentés előtt átnézhető. Partnerenként napi 10 generálás (OpenAI:EmailDailyLimit, AddAiEmailGenerations migráció)."),
+            new(Security, "Az AI sablon-tervező feladatát a rendszerüzenet rögzíti — a partner leírása csak kívánság, más feladatra nem használható; a generált HTML-ből a szkript, eseménykezelő és javascript: link szerver-oldalon kiszűrődik."),
+        }),
+        new("0.31.0", new DateOnly(2026, 10, 1), "Admin: belépés partnerként, AI-os oldalszerkesztés", new List<ChangeItem>
+        {
+            new(Added, "Admin → Előfizetés-kezelés: „👁 Belépés” gomb partnerenként — az admin a partner admin-felületén dolgozik (minden menüpontot úgy lát és szerkeszthet, mint a partner: szállások, naptár, weboldalak, beállítások...). Felül piros sáv jelzi az admin módot, „↩ Vissza az adminhoz” gombbal. Admin fiókba így nem lehet belépni; a munkamenet 8 óráig él."),
+            new(Security, "A partner nevében végzett műveletek a naplóban „[Admin: email]” előtaggal jelennek meg; a visszalépés csak akkor engedett, ha az eredeti fiók ma is admin (Admin:Emails)."),
+            new(Added, "Weboldal-szerkesztő → „✨ AI szerkesztés” (CSAK admin-módban, korlátlan): szöveges utasításra az AI átírja az oldal szekcióit és/vagy a közös designt (szövegek, új szekciók, színek, menü...), a partner szállásainak adataival és fotóival. Az eredmény az előnézetben azonnal látszik, egy lépésben visszavonható. Partnerek számára a gomb nem jelenik meg, a végpont pedig 403-at ad."),
         }),
     };
 }

@@ -30,18 +30,16 @@
         { v: 2, name: 'Félpanzió' },
         { v: 4, name: 'Teljes ellátás' }
     ];
-    const MONTHS = ['január', 'február', 'március', 'április', 'május', 'június',
-        'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
     const CONDS = [
-        { v: 1, name: 'Ingyenes lemondás' },
         { v: 2, name: 'Teljes visszatérítés' },
         { v: 4, name: 'Részleges visszatérítés' },
         { v: 8, name: 'Nem visszatéríthető' },
-        { v: 16, name: 'Rugalmas átfoglalás' },
-        { v: 32, name: 'Azonnali fizetés szükséges' },
-        { v: 64, name: 'Helyszíni fizetés' }
+        { v: 16, name: 'Rugalmas átfoglalás (átfoglalás esetén egyeztessen a szállásfoglalóval)' }
     ];
-    const SEASONS = ['Előszezon', 'Főszezon', 'Utószezon', 'Nyári szezon', 'Téli szezon'];
+    // Kivezetett feltételek (ingyenes lemondás, azonnali / helyszíni fizetés) — a régi adatból is kiszűrjük.
+    const RETIRED_CONDS = 1 | 32 | 64;
+    // Feltétel-felár módja: a szállásár %-a vagy Ft/fő/éj (a szerver ConditionPriceMode enumja).
+    const COND_PRICE_PCT = 1, COND_PRICE_PPN = 0;
     const CURRENCIES = [{ v: 0, name: 'Forint', suf: 'Ft' }, { v: 1, name: 'Euró', suf: '€' }];
 
     // ---------- Állapot ----------
@@ -62,6 +60,7 @@
         host: P && P.host ? { ...P.host } : { id: 0, officialName: '', taxNumber: '', ntakRegNumber: '', ntakAccommodationType: '', ntakCategory: '', operatorName: '', contactName: '', email: '', phone: '', bankAccount: '' },
         photos: P ? (P.photos || []).map(x => ({ ...x })) : [],
         amenityIds: P ? (P.amenityIds || []).slice() : [],
+        evChargingPricePerKwh: P && P.evChargingPricePerKwh != null ? P.evChargingPricePerKwh : null,
         houseRules: P ? (P.houseRules || '') : '',
         checkInFrom: P ? (P.checkInFrom || '14:00') : '14:00',
         checkInTo: P ? (P.checkInTo || '20:00') : '20:00',
@@ -81,16 +80,19 @@
             description: u.description || '', sizeSqm: u.sizeSqm, unitCount: u.unitCount || 1,
             hasPrivateBathroom: !!u.hasPrivateBathroom, hasPrivateWc: !!u.hasPrivateWc, hasBalcony: !!u.hasBalcony,
             extraCotCount: u.extraCotCount || 0, extraBedAllowed: !!u.extraBedAllowed, isActive: u.isActive !== false,
-            meals: u.meals || 0, conditions: u.conditions || 0,
+            meals: u.meals || 0, conditions: (u.conditions || 0) & ~RETIRED_CONDS,
             beds: (u.beds || []).map(b => ({ ...b })),
             amenityIds: (u.amenityIds || []).slice(),
             photos: (u.photos || []).map(x => ({ ...x })),
             spaces: (u.spaces || []).map(s => ({ ...s, beds: (s.beds || []).map(b => ({ ...b })), photos: (s.photos || []).map(x => ({ ...x })) }))
         })) : [],
-        plans: P ? (P.ratePlans || []).map(r => ({ ...r })) : [],
+        plans: P ? (P.ratePlans || []).map(r => ({ ...r, prices: (r.prices || []).map(x => ({ ...x })) })) : [],
         currency: P ? (P.currency || 0) : 0,
         mealPrices: P && P.mealPrices ? { ...P.mealPrices } : {},
-        conditionPrices: P && P.conditionPrices ? { ...P.conditionPrices } : {},
+        conditionPrices: Object.fromEntries(CONDS.map(c => {
+            const p = P && P.conditionPrices ? P.conditionPrices[c.v] : null;
+            return [c.v, { mode: p ? +p.mode : COND_PRICE_PCT, amount: p ? p.amount : null }];
+        })),
         tax: P && P.touristTax ? { ...P.touristTax } : { enabled: false, mode: 0, amount: 500, exemptionAgeLimit: 18, exemptionReasons: '' },
         freeChildAgeLimit: P && P.freeChildAgeLimit != null ? P.freeChildAgeLimit : ''
     };
@@ -218,7 +220,7 @@
                 </div>
                 <span id="wizSaveState" class="wiz-save-state">💾 Automatikus mentés bekapcsolva</span>
             </div>
-            <div class="wiz-progress" id="wizProgress"></div>
+            <div class="wiz-progress-wrap"><div class="wiz-progress" id="wizProgress"></div></div>
             <div class="wiz-progressbar"><div id="wizBar" style="width:0"></div></div>
             <div class="wiz-body">
                 <div class="wiz-main">
@@ -268,7 +270,7 @@
             const reachable = S.id > 0 ? i <= Math.max(S.wizardStep - 1, current) : i === 0;
             const cls = i === current ? 'current' : (i < Math.max(S.wizardStep - 1, current) ? 'done' : '');
             return `<button type="button" data-i="${i}" class="${cls}" ${reachable ? '' : 'disabled'} title="${esc(st.label)}">
-                        <span class="num"><span>${i + 1}</span></span><span class="lbl">${st.ico} ${esc(st.label)}</span>
+                        <span class="num"><span>${i + 1}</span></span><span class="lbl"><span class="ico">${st.ico} </span>${esc(st.label)}</span>
                     </button>`;
         }).join('');
         wrap.querySelectorAll('button:not(:disabled)').forEach(b => b.onclick = () => goTo(+b.dataset.i));
@@ -357,11 +359,16 @@
             entries: S.units.map(u => ({ apartmentId: u.id, meals: u.meals })),
             prices: flagPricePayload(S.mealPrices)
         }),
-        amenities: () => api(U.saveAmenities, { id: S.id, propertyAmenityIds: S.amenityIds }),
+        amenities: () => api(U.saveAmenities, {
+            id: S.id, propertyAmenityIds: S.amenityIds,
+            evChargingPricePerKwh: S.evChargingPricePerKwh === '' ? null : S.evChargingPricePerKwh
+        }),
         conditions: () => api(U.saveConditions, {
             id: S.id, houseRules: S.houseRules,
             entries: S.units.map(u => ({ apartmentId: u.id, conditions: u.conditions })),
-            prices: flagPricePayload(S.conditionPrices)
+            prices: Object.fromEntries(Object.entries(S.conditionPrices)
+                .filter(([, p]) => +p.amount > 0)
+                .map(([k, p]) => [k, { mode: +p.mode, amount: +p.amount }]))
         }),
         times: () => api(U.saveTimes, { id: S.id, checkInFrom: S.checkInFrom, checkInTo: S.checkInTo, checkOutFrom: S.checkOutFrom, checkOutTo: S.checkOutTo }),
         cleaning: () => api(U.saveCleaning, {
@@ -415,15 +422,15 @@
             id: S.id,
             currency: +S.currency || 0,
             plans: S.plans.map(p => ({
-                id: p.id || 0, apartmentId: p.apartmentId || null, name: p.name, seasonLabel: p.seasonLabel,
-                allYear: p.allYear !== false, monthFrom: +p.monthFrom || 1, monthTo: +p.monthTo || 12,
+                id: p.id || 0, apartmentId: p.apartmentId || null,
+                startDate: p.startDate, endDate: p.endDate, days: +p.days || 0,
                 minNights: +p.minNights || 1, allowGapFill: !!p.allowGapFill, maxNights: numOrNull(p.maxNights),
                 minLeadDays: +p.minLeadDays || 0, maxLeadDays: numOrNull(p.maxLeadDays),
-                isActive: p.isActive !== false,
-                weekdayPrice: +p.weekdayPrice || 0, fridayPrice: numOrNull(p.fridayPrice),
-                saturdayPrice: numOrNull(p.saturdayPrice), sundayPrice: numOrNull(p.sundayPrice),
-                holidayPrice: numOrNull(p.holidayPrice), preHolidayPrice: numOrNull(p.preHolidayPrice),
-                postHolidayPrice: numOrNull(p.postHolidayPrice)
+                minOccupancy: +p.minOccupancy || 1, maxOccupancy: +p.maxOccupancy || 1,
+                prices: (p.prices || []).map(x => ({
+                    guestCount: +x.guestCount || 0, price: +x.price || 0,
+                    gapFillSurchargePercent: numOrNull(x.gapFillSurchargePercent)
+                }))
             })),
             touristTax: {
                 enabled: S.tax.enabled && +S.tax.amount > 0, mode: +S.tax.mode, amount: +S.tax.amount || 0,
@@ -868,6 +875,7 @@
                         const idx = S.amenityIds.indexOf(a.id);
                         idx >= 0 ? S.amenityIds.splice(idx, 1) : S.amenityIds.push(a.id);
                         lbl.classList.toggle('on');
+                        syncEvPrice();
                         renderPreview();
                         debouncedAmenitySave();
                     };
@@ -876,6 +884,20 @@
                 div.appendChild(grid);
                 box.appendChild(div);
             });
+
+            // Elektromos autótöltés: bejelölve mellé a kWh-díj is megadható — a vendégoldalon
+            // a szolgáltatások közt a díjjal együtt jelenik meg.
+            const ev = document.createElement('div');
+            ev.className = 'wiz-section';
+            ev.innerHTML = `<h3>🔌 Elektromos autótöltés díja</h3>
+                <div class="hint mb-2">A vendégoldalon a szolgáltatások közt jelenik meg (pl. „Elektromos autótöltési lehetőség – 120 Ft/kWh”). Üresen hagyva díj nélkül szerepel.</div>
+                <div class="row"><div class="col-md-4">${field(`Díj (${currSuffix()} / kWh)`,
+                    num('evChargingPricePerKwh', S.evChargingPricePerKwh, { min: 0, step: '0.01', ph: 'nincs megadva' }))}</div></div>`;
+            box.appendChild(ev);
+            function syncEvPrice() {
+                ev.style.display = CAT.evAmenityId && S.amenityIds.includes(CAT.evAmenityId) ? '' : 'none';
+            }
+            syncEvPrice();
         },
 
         // 10. Feltételek (egységenként) + feltétel-felárak + házirend
@@ -898,11 +920,32 @@
             }
             const prices = document.createElement('div');
             prices.className = 'wiz-section';
-            prices.innerHTML = `<h3>💰 Feltétel-felárak (${currSuffix()}, egyszeri díj)</h3>
-                <div class="hint mb-2">Üresen hagyva a feltétel ingyenes — minden foglalási kombinációban benne van. Ha árat adsz meg, a vendég külön sorban látja a szobát ezzel a feltétellel és nélküle is; a díj egyszeri, fix összeg — nem szorzódik a vendégek vagy az éjszakák számával.</div>
-                <div class="row">
-                    ${CONDS.map(c => `<div class="col-md-4">${field(esc(c.name), money(`conditionPrices.${c.v}`, S.conditionPrices[c.v], { ph: 'ingyenes' }))}</div>`).join('')}
-                </div>`;
+            const renderPrices = () => {
+                prices.innerHTML = `<h3>💰 Feltétel-felárak</h3>
+                    <div class="hint mb-2">Üresen hagyva a feltétel ingyenes — minden foglalási kombinációban benne van. Ha felárat adsz meg, a vendég külön sorban látja a szobát ezzel a feltétellel és nélküle is. A felár lehet a szállás árának %-a, vagy fix összeg ${currSuffix()}/fő/éj — ez minden vendégre és minden éjszakára rászámolódik.</div>
+                    <div class="row">
+                        ${CONDS.map(c => {
+                            const p = S.conditionPrices[c.v];
+                            const pct = +p.mode === COND_PRICE_PCT;
+                            const input = pct
+                                ? num(`conditionPrices.${c.v}.amount`, p.amount, { min: 0, step: '0.1', ph: 'ingyenes' })
+                                : money(`conditionPrices.${c.v}.amount`, p.amount, { ph: 'ingyenes' });
+                            return `<div class="col-md-6">${field(esc(c.name), `<div class="input-group">
+                                ${input}
+                                <select class="form-select cond-price-mode" data-flag="${c.v}" style="max-width: 130px">
+                                    <option value="${COND_PRICE_PCT}" ${pct ? 'selected' : ''}>%</option>
+                                    <option value="${COND_PRICE_PPN}" ${pct ? '' : 'selected'}>${currSuffix()}/fő/éj</option>
+                                </select></div>`)}</div>`;
+                        }).join('')}
+                    </div>`;
+                prices.querySelectorAll('.cond-price-mode').forEach(sel => sel.onchange = () => {
+                    // Módváltáskor az összeg törlődik: a % és a Ft/fő/éj érték nem váltható át egymásba.
+                    S.conditionPrices[sel.dataset.flag] = { mode: +sel.value, amount: null };
+                    renderPrices();
+                    saveStep(current);
+                });
+            };
+            renderPrices();
             box.appendChild(prices);
             const rules = document.createElement('div');
             rules.className = 'wiz-section';
@@ -987,7 +1030,9 @@
             box.innerHTML = `<div class="wiz-section" style="margin-top:0;"><h3>💱 Pénznem</h3>
                 <div class="hint mb-2">Ezen a pénznemen add meg az árszabályokat, az étkezés- és feltétel-felárakat, valamint az IFA összegét — ez jelenik meg a vendégoldalon is.</div>
                 <div class="wiz-checks" id="currPicker"></div></div>
-                <div id="planList"></div>
+                <h3>📅 Árszabályok</h3>
+                <div class="hint mb-2">Mindig a napra illeszkedő legrövidebb (legszűkebb) időszakú szabály ára érvényesül. Árszabály nélkül a szállás nem foglalható.</div>
+                <div id="planTableWrap"></div>
                 <button type="button" class="wiz-add-btn" id="addPlan">+ Új árszabály létrehozása</button>
                 <div class="wiz-section" id="childFreeBox"></div>
                 <div class="wiz-section" id="taxBox"></div>`;
@@ -1001,7 +1046,7 @@
                     S.currency = c.v;
                     currBox.querySelectorAll('.wiz-check').forEach(x => x.classList.remove('on'));
                     lbl.classList.add('on');
-                    renderPlans();
+                    renderPlanTable();
                     renderPreview();
                     const taxBox = box.querySelector('#taxBox');
                     const modeOpt = taxBox && taxBox.querySelector('#taxMode option[value="0"]');
@@ -1014,27 +1059,8 @@
                 };
                 currBox.appendChild(lbl);
             });
-            const list = box.querySelector('#planList');
-            const renderPlans = () => {
-                list.innerHTML = '';
-                if (!S.plans.length) list.innerHTML = `<div class="hint mb-3">Még nincs árszabály. Vedd fel először az egész éves alapárat, majd szezonális (hónap-tartományos) szabályokat — mindig a legszűkebb, legszigorúbb szabály ára érvényesül. Árszabály nélkül a szállás nem foglalható.</div>`;
-                S.plans.forEach((p, i) => list.appendChild(planCard(p, i, renderPlans)));
-            };
-            renderPlans();
-            box.querySelector('#addPlan').onclick = () => {
-                // Az első szabály az egész éves alap; a továbbiak szezonális (hónap-tartományos) szabályok.
-                const isFirst = !S.plans.length;
-                S.plans.push({
-                    id: 0, apartmentId: null,
-                    name: isFirst ? 'Alapár (egész évben)' : `Szezonális szabály ${S.plans.length}`,
-                    seasonLabel: isFirst ? '' : 'Főszezon',
-                    allYear: isFirst, monthFrom: isFirst ? 1 : 6, monthTo: isFirst ? 12 : 8,
-                    minNights: 1, maxNights: null, minLeadDays: 0, maxLeadDays: null, isActive: true,
-                    weekdayPrice: 0, fridayPrice: null, saturdayPrice: null, sundayPrice: null,
-                    holidayPrice: null, preHolidayPrice: null, postHolidayPrice: null
-                });
-                renderPlans();
-            };
+            renderPlanTable();
+            box.querySelector('#addPlan').onclick = () => openRatePlanModal(null);
             childFreeEditor(box.querySelector('#childFreeBox'));
             taxEditor(box.querySelector('#taxBox'));
         },
@@ -1222,109 +1248,295 @@
         return card;
     }
 
-    // --- 14. lépés: árszabály-kártya + IFA ---
-    const monthSelect = (model, val) => `<select class="form-select" data-model="${model}">
-        ${MONTHS.map((m, idx) => `<option value="${idx + 1}" ${+val === idx + 1 ? 'selected' : ''}>${m}</option>`).join('')}</select>`;
-    const planRangeLabel = p => p.allYear !== false ? 'Egész évben'
-        : `${MONTHS[(+p.monthFrom || 1) - 1]} – ${MONTHS[(+p.monthTo || 12) - 1]}`;
+    // --- 14. lépés: árszabály-táblázat + popup szerkesztő + IFA ---
 
-    function planCard(p, i, rerender) {
-        const card = document.createElement('div');
-        card.className = 'wiz-plan' + (p.isActive === false ? ' inactive' : '');
-        card.innerHTML = `<div class="plan-head">
-                <span class="title">${esc(p.name || 'Árszabály')}</span>
-                ${p.seasonLabel ? `<span class="badge text-bg-light">${esc(p.seasonLabel)}</span>` : ''}
-                <span class="range">${planRangeLabel(p)}</span>
-                <span class="spacer"></span>
-                <label class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" data-model="plans.${i}.isActive" ${p.isActive !== false ? 'checked' : ''}><span class="form-check-label small">Aktív</span></label>
-                <button type="button" class="btn btn-sm btn-outline-danger del">Törlés</button>
-            </div>
-            <div class="plan-body">
-                <div class="row">
-                    <div class="col-md-5">${field('Szabály neve', text(`plans.${i}.name`, p.name), { req: true, key: `plan${i}.name` })}</div>
-                    <div class="col-md-3">${field('Szezon-címke', text(`plans.${i}.seasonLabel`, p.seasonLabel || '', { ph: 'opcionális' }))}
-                        <div class="wiz-season-chips">${SEASONS.map(s => `<button type="button" class="wiz-chip season" data-s="${s}">${s}</button>`).join('')}</div></div>
-                    ${isMulti() ? `<div class="col-md-4">${field('Melyik szobára?', `<select class="form-select" data-model="plans.${i}.apartmentId">
-                        <option value="">Minden szobára</option>
-                        ${S.units.filter(u => u.id).map(u => `<option value="${u.id}" ${p.apartmentId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>`)}</div>` : ''}
-                </div>
-                <div class="row align-items-end">
-                    <div class="col-md-3">
-                        <label class="form-check form-switch mt-1 mb-3">
-                            <input class="form-check-input plan-allyear" type="checkbox" data-model="plans.${i}.allYear" ${p.allYear !== false ? 'checked' : ''}>
-                            <span class="form-check-label">Egész évben érvényes</span>
-                        </label>
-                    </div>
-                    <div class="col-md-2 plan-months" style="${p.allYear !== false ? 'display:none' : ''}">${field('Ettől a hónaptól', monthSelect(`plans.${i}.monthFrom`, p.monthFrom || 1), { key: `plan${i}.monthFrom` })}</div>
-                    <div class="col-md-2 plan-months" style="${p.allYear !== false ? 'display:none' : ''}">${field('Eddig a hónapig', monthSelect(`plans.${i}.monthTo`, p.monthTo || 12))}</div>
-                    <div class="col-md-2">${field('Min. éjszaka', num(`plans.${i}.minNights`, p.minNights, { min: 1 }))}</div>
-                    <div class="col-md-2">${field('Max. éjszaka', num(`plans.${i}.maxNights`, p.maxNights, { min: 1, ph: '—' }))}</div>
-                    <div class="col-md-5">
-                        <label class="form-check mt-1 mb-3">
-                            <input class="form-check-input" type="checkbox" data-model="plans.${i}.allowGapFill" ${p.allowGapFill ? 'checked' : ''}>
-                            <span class="form-check-label">Rövidebb foglalás engedélyezése a két foglalás közé szorult napokra
-                                <span title="Ha két foglalás (vagy egy nem kiadható időszak) közé olyan szabad rés szorul, ami rövidebb a minimum éjszakánál — pl. csak 1 szabad nap marad úgy, hogy a minimum 2 éjszaka —, akkor ez a rövidebb rés is lefoglalhatóvá válik. Mivel ide úgysem férne be egy szabályos hosszúságú foglalás, e nélkül ezek a napok biztosan üresen maradnának." style="cursor:help;">ⓘ</span>
-                            </span>
-                        </label>
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col-md-3">${field('Min. előfoglalás (nap)', num(`plans.${i}.minLeadDays`, p.minLeadDays, { min: 0 }), { hint: '0 = akár aznap' })}</div>
-                    <div class="col-md-3">${field('Max. előfoglalás (nap)', num(`plans.${i}.maxLeadDays`, p.maxLeadDays, { min: 1, ph: '—' }))}</div>
-                </div>
-                <h3>Napi árak (${currSuffix()} / éj)</h3>
-                <div class="wiz-price-grid">
-                    ${field('Hétköznap (H–Cs)', money(`plans.${i}.weekdayPrice`, p.weekdayPrice), { req: true, key: `plan${i}.weekdayPrice`, cls: '' })}
-                    ${field('Péntek', money(`plans.${i}.fridayPrice`, p.fridayPrice, { ph: 'mint hétköznap' }), { cls: '' })}
-                    ${field('Szombat', money(`plans.${i}.saturdayPrice`, p.saturdayPrice, { ph: 'mint hétköznap' }), { cls: '' })}
-                    ${field('Vasárnap', money(`plans.${i}.sundayPrice`, p.sundayPrice, { ph: 'mint hétköznap' }), { cls: '' })}
-                    ${field('Ünnepnap', money(`plans.${i}.holidayPrice`, p.holidayPrice, { ph: 'mint az adott nap' }), { cls: '' })}
-                    ${field('Ünnepnap előtti nap', money(`plans.${i}.preHolidayPrice`, p.preHolidayPrice, { ph: 'mint az adott nap' }), { cls: '' })}
-                    ${field('Ünnepnap utáni nap', money(`plans.${i}.postHolidayPrice`, p.postHolidayPrice, { ph: 'mint az adott nap' }), { cls: '' })}
-                </div>
-                <div class="wiz-plan-summary">${planSummary(p)}</div>
-            </div>`;
-        card.querySelector('.del').onclick = () => {
-            if (!confirm('Biztosan törlöd ezt az árszabályt?')) return;
-            S.plans.splice(i, 1); rerender(); saveRates();
+    /// A nap-checkboxok — ebben a sorrendben jelennek meg, a RuleDays (C#) flag-jeivel.
+    const RULE_DAYS = [
+        { flag: 1, label: 'H' }, { flag: 2, label: 'K' }, { flag: 4, label: 'Sze' }, { flag: 8, label: 'Cs' },
+        { flag: 16, label: 'P' }, { flag: 32, label: 'Szo' }, { flag: 64, label: 'V' },
+        { flag: 128, label: 'Ü−1' }, { flag: 256, label: 'Ü' }, { flag: 512, label: 'Ü+1' }
+    ];
+    const ALL_DAYS = RULE_DAYS.reduce((s, d) => s | d.flag, 0);
+
+    function newRatePlanDraft() {
+        const iso = new Date().toISOString().slice(0, 10);
+        return {
+            id: 0, apartmentId: null, startDate: iso, endDate: iso, days: ALL_DAYS,
+            minNights: 1, maxNights: null, allowGapFill: false, minLeadDays: 0, maxLeadDays: null,
+            minOccupancy: 1, maxOccupancy: 2, prices: []
         };
-        card.querySelectorAll('.season').forEach(b => b.onclick = () => {
-            p.seasonLabel = b.dataset.s;
-            card.querySelector(`[data-model="plans.${i}.seasonLabel"]`).value = b.dataset.s;
-            saveRates();
-        });
-        // Az "egész évben" kapcsoló mutassa/rejtse a hónap-választókat.
-        card.querySelector('.plan-allyear').addEventListener('change', e => {
-            card.querySelectorAll('.plan-months').forEach(el => el.style.display = e.target.checked ? 'none' : '');
-            card.querySelector('.plan-head .range').textContent = planRangeLabel(p);
-        });
-        // Az összefoglaló élőben frissüljön.
-        const refreshSummary = debounce(() => {
-            card.querySelector('.wiz-plan-summary').innerHTML = planSummary(p);
-            card.querySelector('.plan-head .range').textContent = planRangeLabel(p);
-        }, 300);
-        card.addEventListener('input', refreshSummary);
-        card.addEventListener('change', refreshSummary);
-        return card;
     }
 
-    function planSummary(p) {
-        const w = +p.weekdayPrice || 0;
-        const line = (label, v, fallback) => `${label}: <b>${ft(v ?? fallback)}</b> / éj`;
-        const rows = [
-            line('Hétfő–Csütörtök', w),
-            line('Péntek', p.fridayPrice, w),
-            line('Szombat', p.saturdayPrice, w),
-            line('Vasárnap', p.sundayPrice, w),
-            line('Ünnepnap', p.holidayPrice, w),
-            line('Ünnepnap előtti nap', p.preHolidayPrice, w),
-            line('Ünnepnap utáni nap', p.postHolidayPrice, w)
-        ];
-        const extras = [];
-        if (+p.minNights > 1) extras.push(`Minimum ${p.minNights} éjszaka.${p.allowGapFill ? ' (a foglalások közé szorult rövidebb rés is lefoglalható)' : ''}`);
-        if (p.maxNights) extras.push(`Maximum ${p.maxNights} éjszaka.`);
-        if (+p.minLeadDays > 0) extras.push(`Legkésőbb ${p.minLeadDays} nappal érkezés előtt foglalható.`);
-        return `<b>${planRangeLabel(p)}</b>${p.allYear !== false ? '' : ' — minden évben ismétlődik'}<br>${rows.join('<br>')}${extras.length ? '<br>' + extras.join(' ') : ''}`;
+    const ratePlanRoomLabel = p => {
+        if (!p.apartmentId) return 'Minden szoba';
+        const u = S.units.find(x => x.id === p.apartmentId);
+        return u ? esc(u.name) : 'Törölt szoba';
+    };
+    const ratePlanPeriodLabel = p => `${huDate(p.startDate)} – ${huDate(p.endDate)}`;
+    const ratePlanDaysLabel = p => (+p.days || 0) === ALL_DAYS ? 'Minden nap'
+        : RULE_DAYS.filter(d => (+p.days || 0) & d.flag).map(d => d.label).join(' ') || '—';
+    const todayIsoDate = () => new Date().toISOString().slice(0, 10);
+    // A legalacsonyabb megadott létszám-ár egy szabályban — "-tól" áraz.
+    const planMinPrice = p => {
+        const vals = (p.prices || []).map(x => +x.price).filter(v => v > 0);
+        return vals.length ? Math.min(...vals) : null;
+    };
+
+    function renderPlanTable() {
+        const wrap = document.getElementById('planTableWrap');
+        if (!wrap) return;
+        if (!S.plans.length) {
+            wrap.innerHTML = `<div class="hint mb-3">Még nincs árszabály felvéve. Árszabály nélkül a szállás nem foglalható.</div>`;
+            return;
+        }
+        const todayIso = todayIsoDate();
+        const order = S.plans.map((p, i) => i).sort((a, b) => (S.plans[a].startDate || '').localeCompare(S.plans[b].startDate || ''));
+        wrap.innerHTML = `<div class="table-responsive"><table class="table table-sm align-middle wiz-rules-table">
+            <thead><tr>
+                ${isMulti() ? '<th>Szoba</th>' : ''}
+                <th>Időszak</th><th>Napok</th><th>Létszám</th><th>Éj (min–max)</th><th>Előfoglalás (min–max)</th>
+                <th>Rövidebb foglalás</th><th></th>
+            </tr></thead>
+            <tbody>
+            ${order.map(i => {
+                const p = S.plans[i];
+                const expired = (p.endDate || '') < todayIso;
+                return `<tr class="${expired ? 'expired' : ''}" data-i="${i}">
+                    ${isMulti() ? `<td>${ratePlanRoomLabel(p)}</td>` : ''}
+                    <td>${ratePlanPeriodLabel(p)}${expired ? ' <span class="badge text-bg-secondary">Lejárt</span>' : ''}</td>
+                    <td>${ratePlanDaysLabel(p)}</td>
+                    <td>${p.minOccupancy ?? 1}–${p.maxOccupancy ?? 1} fő${planMinPrice(p) ? ` (${ft(planMinPrice(p))}-tól)` : ''}</td>
+                    <td>${p.minNights || 1}–${p.maxNights ?? '∞'}</td>
+                    <td>${p.minLeadDays || 0}–${p.maxLeadDays ?? '∞'}</td>
+                    <td>${p.allowGapFill ? '✓' : '—'}</td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-outline-secondary rp-edit">Szerkesztés</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary rp-dup" title="Új szabály ennek a másolatából">Duplikálás</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger rp-del">Törlés</button>
+                    </td>
+                </tr>`;
+            }).join('')}
+            </tbody>
+        </table></div>`;
+        wrap.querySelectorAll('.rp-edit').forEach(b => b.onclick = () => openRatePlanModal(+b.closest('tr').dataset.i));
+        wrap.querySelectorAll('.rp-dup').forEach(b => b.onclick = () => openRatePlanModal(null, S.plans[+b.closest('tr').dataset.i]));
+        wrap.querySelectorAll('.rp-del').forEach(b => b.onclick = async () => {
+            if (!confirm('Biztosan törlöd ezt az árszabályt?')) return;
+            const i = +b.closest('tr').dataset.i;
+            S.plans.splice(i, 1);
+            await saveRates();
+            renderPlanTable();
+            renderPreview();
+        });
+    }
+
+    /// Egy árszabály popup-os létrehozása/szerkesztése. index = null -> új szabály; copyFrom
+    /// megadásával az új szabály egy meglévő másolatából indul (duplikálás).
+    function openRatePlanModal(index, copyFrom) {
+        const isNew = index == null;
+        const original = isNew ? null : S.plans[index];
+        const source = isNew ? copyFrom : original;
+        const draft = source
+            ? { ...source, id: isNew ? 0 : source.id, prices: (source.prices || []).map(x => ({ ...x })) }
+            : newRatePlanDraft();
+
+        document.getElementById('ratePlanModal')?.remove();
+        const modalEl = document.createElement('div');
+        modalEl.className = 'modal fade';
+        modalEl.id = 'ratePlanModal';
+        modalEl.tabIndex = -1;
+        document.body.appendChild(modalEl);
+
+        const readMoneyOrZero = el => +(el.value || '').replace(/\D/g, '') || 0;
+
+        const gapFillOn = () => modalEl.querySelector('#rpGapFill').checked;
+
+        const refreshHints = () => {
+            modalEl.querySelectorAll('#rpPrices tbody tr').forEach(tr => {
+                const g = +tr.dataset.guest;
+                const priceEl = tr.querySelector('.rp-price-value');
+                const hintEl = tr.querySelector('.rp-hint');
+                const total = readMoneyOrZero(priceEl);
+                hintEl.textContent = total ? `≈ ${ft(total / g)}/fő/éj` : '';
+                const pctEl = tr.querySelector('.rp-gapfill-pct');
+                const gapHintEl = tr.querySelector('.rp-gapfill-hint');
+                if (pctEl && gapHintEl) {
+                    const pct = +pctEl.value || 0;
+                    gapHintEl.textContent = total && pct > 0 ? `→ ${ft(total * (1 + pct / 100))} rövidebb foglalásnál` : '';
+                }
+            });
+        };
+
+        const renderPrices = () => {
+            const box = modalEl.querySelector('#rpPrices');
+            const min = Math.max(1, +modalEl.querySelector('#rpMinOcc').value || 1);
+            const max = Math.max(min, +modalEl.querySelector('#rpMaxOcc').value || min);
+            const rows = [];
+            for (let g = min; g <= max; g++) rows.push(g);
+            const gap = gapFillOn();
+            box.innerHTML = `<table class="table table-sm rp-price-table">
+                <thead><tr><th></th><th>Létszám</th><th>Ár / éj</th>${gap ? '<th>Felár rövidebb foglalásnál</th>' : ''}</tr></thead>
+                <tbody>
+                ${rows.map(g => {
+                    const existing = draft.prices.find(x => x.guestCount === g);
+                    const on = !!existing || draft.prices.length === 0; // új szabálynál minden létszám alapból bejelölt
+                    return `<tr data-guest="${g}">
+                        <td><input class="form-check-input rp-price-check" type="checkbox" ${on ? 'checked' : ''}></td>
+                        <td>${g} fő</td>
+                        <td>
+                            <div class="input-group input-group-sm">
+                                <input type="text" inputmode="numeric" class="form-control rp-price-value" data-fmt="money"
+                                    value="${existing && existing.price ? Number(existing.price).toLocaleString('hu-HU') : ''}"
+                                    ${on ? '' : 'disabled'}>
+                                <span class="input-group-text">${currSuffix()}</span>
+                            </div>
+                            <div class="rp-hint"></div>
+                        </td>
+                        ${gap ? `<td>
+                            <div class="input-group input-group-sm">
+                                <input type="number" min="0" max="500" step="0.1" class="form-control rp-gapfill-pct"
+                                    value="${existing && existing.gapFillSurchargePercent ? existing.gapFillSurchargePercent : ''}"
+                                    placeholder="0" ${on ? '' : 'disabled'}>
+                                <span class="input-group-text">%</span>
+                            </div>
+                            <div class="rp-hint rp-gapfill-hint"></div>
+                        </td>` : ''}
+                    </tr>`;
+                }).join('')}
+                </tbody>
+            </table>`;
+            box.querySelectorAll('.rp-price-check').forEach(chk => chk.onchange = () => {
+                const tr = chk.closest('tr');
+                tr.querySelectorAll('.rp-price-value, .rp-gapfill-pct').forEach(el => el.disabled = !chk.checked);
+                if (!chk.checked) tr.querySelectorAll('.rp-price-value, .rp-gapfill-pct').forEach(el => el.value = '');
+                refreshHints();
+            });
+            box.querySelectorAll('.rp-gapfill-pct').forEach(el => el.addEventListener('input', refreshHints));
+            refreshHints();
+        };
+
+        modalEl.innerHTML = `<div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">${isNew ? (copyFrom ? 'Árszabály duplikálása' : 'Új árszabály') : 'Árszabály szerkesztése'}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="rpErrors"></div>
+                    <div class="row">
+                        ${isMulti() ? `<div class="col-md-4">${field('Melyik szobára?', `<select class="form-select" id="rpApartment">
+                            <option value="">Minden szobára</option>
+                            ${S.units.filter(u => u.id).map(u => `<option value="${u.id}" ${draft.apartmentId === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}
+                            </select>`)}</div>` : ''}
+                        <div class="col-md-4">${field('Kezdő dátum', `<input type="date" class="form-control" id="rpStart" value="${draft.startDate || ''}">`)}</div>
+                        <div class="col-md-4">${field('Záró dátum', `<input type="date" class="form-control" id="rpEnd" value="${draft.endDate || ''}">`)}</div>
+                    </div>
+                    <div class="row align-items-end">
+                        <div class="col-md-3">${field('Min. éjszaka', `<input type="number" min="1" class="form-control" id="rpMinNights" value="${draft.minNights ?? 1}">`)}</div>
+                        <div class="col-md-3">${field('Max. éjszaka', `<input type="number" min="1" class="form-control" id="rpMaxNights" value="${draft.maxNights ?? ''}" placeholder="—">`)}</div>
+                        <div class="col-md-3">${field('Min. előfoglalás (nap)', `<input type="number" min="0" class="form-control" id="rpMinLead" value="${draft.minLeadDays ?? 0}">`)}</div>
+                        <div class="col-md-3">${field('Max. előfoglalás (nap)', `<input type="number" min="1" class="form-control" id="rpMaxLead" value="${draft.maxLeadDays ?? ''}" placeholder="—">`)}</div>
+                    </div>
+                    <div class="row align-items-end">
+                        <div class="col-md-3">${field('Min. fő', `<input type="number" min="1" class="form-control" id="rpMinOcc" value="${draft.minOccupancy ?? 1}">`)}</div>
+                        <div class="col-md-3">${field('Max. fő', `<input type="number" min="1" class="form-control" id="rpMaxOcc" value="${draft.maxOccupancy ?? 1}">`)}</div>
+                        <div class="col-md-6">
+                            <label class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="rpGapFill" ${draft.allowGapFill ? 'checked' : ''}>
+                                <span class="form-check-label">Rövidebb foglalás engedélyezése a két foglalás közé szorult napokra</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <h3>Mely napokon érvényes ez a szabály?</h3>
+                    <div class="rp-day-toggle">
+                        ${RULE_DAYS.map(d => `<label class="rp-day-btn${(draft.days & d.flag) ? ' on' : ''}">
+                            <input type="checkbox" class="rp-day-check" value="${d.flag}" ${(draft.days & d.flag) ? 'checked' : ''}>
+                            <span>${d.label}</span>
+                        </label>`).join('')}
+                    </div>
+                    <div class="mb-3"><a href="#" id="rpDaysClear" class="small">Összes törlése</a> · <a href="#" id="rpDaysAll" class="small">Mind kijelölése</a></div>
+
+                    <h3>Ár létszám szerint (${currSuffix()} / éj)</h3>
+                    <div class="hint mb-2">A megadott ár a teljes éjszakai ár az adott létszámra — nem szorzódik tovább fejenként.</div>
+                    <div id="rpPrices"></div>
+                </div>
+                <div class="modal-footer">
+                    ${!isNew ? '<button type="button" class="btn btn-outline-danger me-auto" id="rpDelete">Törlés</button>' : ''}
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Mégse</button>
+                    <button type="button" class="btn btn-primary" id="rpSave">Mentés</button>
+                </div>
+            </div>
+        </div>`;
+
+        modalEl.querySelectorAll('input[data-fmt="money"]').forEach(el => el.addEventListener('input', () => { reformatMoneyInput(el); refreshHints(); }));
+        modalEl.querySelector('#rpMinOcc').addEventListener('input', renderPrices);
+        modalEl.querySelector('#rpMaxOcc').addEventListener('input', renderPrices);
+        modalEl.querySelector('#rpGapFill').addEventListener('change', renderPrices);
+        modalEl.querySelector('#rpPrices').addEventListener('input', e => {
+            if (!e.target.classList.contains('rp-price-value')) return;
+            reformatMoneyInput(e.target);
+            refreshHints();
+        });
+        modalEl.querySelectorAll('.rp-day-check').forEach(c => c.addEventListener('change', () => c.closest('.rp-day-btn').classList.toggle('on', c.checked)));
+        modalEl.querySelector('#rpDaysClear').onclick = e => {
+            e.preventDefault();
+            modalEl.querySelectorAll('.rp-day-check').forEach(c => { c.checked = false; c.closest('.rp-day-btn').classList.remove('on'); });
+        };
+        modalEl.querySelector('#rpDaysAll').onclick = e => {
+            e.preventDefault();
+            modalEl.querySelectorAll('.rp-day-check').forEach(c => { c.checked = true; c.closest('.rp-day-btn').classList.add('on'); });
+        };
+        renderPrices();
+
+        modalEl.querySelector('#rpSave').onclick = async () => {
+            draft.apartmentId = isMulti() ? numOrNull(modalEl.querySelector('#rpApartment').value) : null;
+            draft.startDate = modalEl.querySelector('#rpStart').value;
+            draft.endDate = modalEl.querySelector('#rpEnd').value;
+            draft.minNights = +modalEl.querySelector('#rpMinNights').value || 1;
+            draft.maxNights = numOrNull(modalEl.querySelector('#rpMaxNights').value);
+            draft.minLeadDays = +modalEl.querySelector('#rpMinLead').value || 0;
+            draft.maxLeadDays = numOrNull(modalEl.querySelector('#rpMaxLead').value);
+            draft.allowGapFill = modalEl.querySelector('#rpGapFill').checked;
+            draft.minOccupancy = Math.max(1, +modalEl.querySelector('#rpMinOcc').value || 1);
+            draft.maxOccupancy = Math.max(draft.minOccupancy, +modalEl.querySelector('#rpMaxOcc').value || draft.minOccupancy);
+            draft.days = RULE_DAYS.reduce((sum, d) => sum | (modalEl.querySelector(`.rp-day-check[value="${d.flag}"]`).checked ? d.flag : 0), 0);
+            draft.prices = [];
+            modalEl.querySelectorAll('#rpPrices tbody tr').forEach(tr => {
+                const chk = tr.querySelector('.rp-price-check');
+                if (!chk.checked) return;
+                const price = readMoneyOrZero(tr.querySelector('.rp-price-value'));
+                if (price <= 0) return;
+                const pctEl = tr.querySelector('.rp-gapfill-pct');
+                const gapFillSurchargePercent = draft.allowGapFill && pctEl && +pctEl.value > 0 ? +pctEl.value : null;
+                draft.prices.push({ guestCount: +tr.dataset.guest, price, gapFillSurchargePercent });
+            });
+
+            if (isNew) S.plans.push(draft); else S.plans[index] = draft;
+            const json = await saveRates();
+            if (json.ok) {
+                bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                renderPlanTable();
+                renderPreview();
+            } else {
+                if (isNew) S.plans.pop(); else S.plans[index] = original;
+                modalEl.querySelector('#rpErrors').innerHTML = json.errors
+                    ? `<div class="alert alert-danger py-2">${Object.values(json.errors).map(esc).join('<br>')}</div>` : '';
+            }
+        };
+
+        const delBtn = modalEl.querySelector('#rpDelete');
+        if (delBtn) delBtn.onclick = async () => {
+            if (!confirm('Biztosan törlöd ezt az árszabályt?')) return;
+            S.plans.splice(index, 1);
+            await saveRates();
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+            renderPlanTable();
+            renderPreview();
+        };
+
+        modalEl.addEventListener('hidden.bs.modal', () => modalEl.remove());
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
     function childFreeEditor(box) {
@@ -1364,7 +1576,7 @@
     // --- 15. lépés: összegzés ---
     function renderSummary(box) {
         const t = S.type !== null ? typeMeta(S.type) : null;
-        const activePlans = S.plans.filter(p => p.isActive !== false);
+        const activePlans = S.plans.filter(p => (p.endDate || '') >= todayIsoDate());
         const mealsTxt = u => MEALS.filter(m => m.v && (u.meals & m.v)).map(m => m.name).join(', ') || 'Nincs ellátás';
         box.innerHTML = `
             <div id="sumProblems"></div>
@@ -1386,7 +1598,7 @@
                     <div class="val">Érkezés: ${esc(S.checkInFrom)} – ${esc(S.checkInTo)}<br>Távozás: ${esc(S.checkOutFrom)} – ${esc(S.checkOutTo)}<br>
                     <span class="muted">Takarítás: ${S.cleaningMinutes} perc, ${+S.cleaningTiming === 1 ? 'távozás után' : 'érkezés előtt'}</span></div></div>
                 <div class="wiz-sumbox"><h4>Árszabályok <a href="#" data-go="12">Szerkesztés</a></h4>
-                    <div class="val">${activePlans.length ? activePlans.map(p => `<b>${esc(p.name)}</b>: ${planRangeLabel(p)} (${ft(p.weekdayPrice)}-tól)`).join('<br>') : '<span class="muted">Nincs aktív árszabály!</span>'}
+                    <div class="val">${activePlans.length ? activePlans.map(p => `${esc(ratePlanRoomLabel(p))}: ${ratePlanPeriodLabel(p)}${planMinPrice(p) ? ` (${ft(planMinPrice(p))}-tól)` : ''}`).join('<br>') : '<span class="muted">Nincs érvényes árszabály!</span>'}
                     ${S.tax.enabled ? `<br><span class="muted">IFA: ${+S.tax.mode === 0 ? ft(S.tax.amount) + ' / fő / éj' : S.tax.amount + '%'}</span>` : ''}</div></div>
             </div>
             <div class="wiz-section">
@@ -1433,8 +1645,8 @@
         const t = S.type !== null ? typeMeta(S.type) : null;
         const cover = S.photos.find(p => p.isCover) || S.photos[0];
         const addr = [S.zip, S.city, S.street, S.houseNumber].filter(Boolean).join(' ');
-        const activePlans = S.plans.filter(p => p.isActive !== false && +p.weekdayPrice > 0);
-        const minPrice = activePlans.length ? Math.min(...activePlans.map(p => +p.weekdayPrice)) : null;
+        const activePlans = S.plans.filter(p => (p.endDate || '') >= todayIsoDate() && planMinPrice(p) != null);
+        const minPrice = activePlans.length ? Math.min(...activePlans.map(planMinPrice)) : null;
         // A szolgáltatásokat névvel soroljuk fel (piktogram helyett), a többit számmal jelezzük.
         const pickedAmenities = CAT.amenities.filter(a => S.amenityIds.includes(a.id));
         const amenityText = pickedAmenities.length
@@ -1448,7 +1660,7 @@
             { ok: !!S.host.officialName, txt: 'Vendéglátó egység' },
             { ok: S.photos.length > 0, txt: 'Legalább egy kép' },
             { ok: totalCap() > 0, txt: 'Ágyak és férőhely' },
-            { ok: activePlans.length > 0, txt: 'Aktív árszabály' }
+            { ok: activePlans.length > 0, txt: 'Érvényes árszabály' }
         ];
         el.innerHTML = `<div class="pv-card">
             <div class="pv-img">${cover ? `<img src="${esc(cover.url)}" alt="">` : '🏡'}

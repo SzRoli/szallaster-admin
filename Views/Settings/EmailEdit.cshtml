@@ -34,7 +34,9 @@
      data-type="@Model.Type"
      data-preview-url="@Url.Action("EmailPreview")"
      data-test-url="@Url.Action("SendTestEmail")"
-     data-upload-url="@Url.Action("UploadEmailImage")">
+     data-upload-url="@Url.Action("UploadEmailImage")"
+     data-ai-status-url="@Url.Action("AiEmailStatus")"
+     data-ai-generate-url="@Url.Action("AiGenerateEmail")">
     <div class="row g-4">
         <div class="col-xl-9">
             <form asp-action="SaveEmail" method="post" id="mailForm">
@@ -93,6 +95,29 @@
         </div>
 
         <div class="col-xl-3">
+            @* AI sablon-tervező — csak ha az AI be van kapcsolva (a JS az állapot lekérése után mutatja). *@
+            <div class="card mb-3 d-none" id="aiMailCard">
+                <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                    <span>✨ Tervezd meg AI-val</span>
+                    <span class="badge text-bg-light" id="aiMailRemaining" title="Ma még ennyiszer generálhatsz"></span>
+                </div>
+                <div class="card-body">
+                    <p class="small text-muted mb-2">Írd le, milyen legyen a levél (hangnem, felépítés, mi kerüljön bele).
+                        Az AI a weboldalad színeit és a jelölőket (vendég neve, dátumok, ár…) használja. Az eredmény a
+                        szerkesztőbe töltődik — mentés előtt átnézheted és módosíthatod.</p>
+                    <textarea id="aiMailDesc" class="form-control form-control-sm mb-2" rows="5" maxlength="1500"
+                              placeholder="Pl. Elegáns, letisztult levél a weboldalunk színeivel. Felül egy színes sáv a szállás nevével, alatta a foglalás részletei táblázatban, a végén egy kedves búcsú."></textarea>
+                    <label class="form-check small mb-2">
+                        <input type="checkbox" class="form-check-input" id="aiMailRework"/>
+                        <span class="form-check-label">A jelenlegi sablont dolgozza át (ne újat tervezzen)</span>
+                    </label>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-primary flex-grow-1" id="aiMailGenerate">✨ Generálás</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="aiMailUndo" title="A generálás előtti tartalom visszaállítása">↶ Vissza</button>
+                    </div>
+                    <div class="small mt-2" id="aiMailMsg"></div>
+                </div>
+            </div>
             <div class="card mb-3">
                 <div class="card-header fw-semibold">Használható jelölők</div>
                 <div class="card-body">

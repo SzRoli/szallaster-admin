@@ -351,6 +351,100 @@
         });
     });
 
+    // ---------- AI sablon-tervező ----------
+    // A partner leírásából az AI tárgyat + HTML törzset készít (a szerver rögzíti a feladatát,
+    // a színeket és a jelölőket). Az eredmény csak a szerkesztőbe kerül — mentés a szokásos gombbal.
+
+    const aiCard = document.getElementById('aiMailCard');
+    if (aiCard) {
+        const aiUrls = { status: root.dataset.aiStatusUrl, generate: root.dataset.aiGenerateUrl };
+        const aiDesc = document.getElementById('aiMailDesc');
+        const aiRework = document.getElementById('aiMailRework');
+        const aiBtn = document.getElementById('aiMailGenerate');
+        const aiUndo = document.getElementById('aiMailUndo');
+        const aiMsg = document.getElementById('aiMailMsg');
+        const aiRemaining = document.getElementById('aiMailRemaining');
+        let aiLimit = 0, aiLeft = 0, before = null;
+
+        function aiSay(text, cls) {
+            aiMsg.textContent = text;
+            aiMsg.className = 'small mt-2 ' + (cls || '');
+        }
+        function setRemaining(n) {
+            if (typeof n === 'number') aiLeft = n;
+            aiRemaining.textContent = 'Ma még ' + aiLeft + '/' + aiLimit;
+            aiBtn.disabled = aiLeft <= 0;
+        }
+        function applyContent(subj, body) {
+            subject.value = subj;
+            html.value = body;
+            if (editor) editor.setContent(body);
+            if (mode === 'preview') loadPreview();
+        }
+
+        fetch(aiUrls.status, { headers: { 'Accept': 'application/json' } })
+            .then(r => r.json())
+            .then(function (st) {
+                if (!st.enabled) return;
+                aiLimit = st.limit;
+                aiCard.classList.remove('d-none');
+                setRemaining(st.remaining);
+                if (aiLeft <= 0) aiSay('Elérted a mai keretet — holnap újra generálhatsz.', 'text-muted');
+            })
+            .catch(() => { });
+
+        aiBtn.addEventListener('click', function () {
+            if (mode === 'visual') syncToHtml();
+            if (!aiDesc.value.trim() && !aiRework.checked) {
+                aiSay('Írd le, milyen legyen a levél.', 'text-danger');
+                aiDesc.focus();
+                return;
+            }
+
+            aiBtn.disabled = true;
+            aiSay('Az AI dolgozik a levélen… (akár fél percig is tarthat)', 'text-muted');
+
+            const form = new URLSearchParams();
+            form.set('type', type);
+            form.set('description', aiDesc.value);
+            form.set('reworkCurrent', aiRework.checked ? 'true' : 'false');
+            form.set('subject', subject.value);
+            form.set('htmlBody', html.value);
+
+            fetch(aiUrls.generate, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+                body: form.toString()
+            })
+                .then(r => r.json().then(json => ({ ok: r.ok, json: json })))
+                .then(function (res) {
+                    if (typeof res.json.remaining === 'number') setRemaining(res.json.remaining);
+                    if (!res.ok) {
+                        aiSay(res.json.error || 'A generálás nem sikerült.', 'text-danger');
+                        return;
+                    }
+                    before = { subject: subject.value, html: html.value };
+                    applyContent(res.json.subject, res.json.html);
+                    aiUndo.classList.remove('d-none');
+                    const warn = (res.json.warnings || []).join(' ');
+                    aiSay('Kész! Nézd át az előnézetben, és ha tetszik, mentsd el.' + (warn ? ' ⚠️ ' + warn : ''),
+                        warn ? 'text-warning-emphasis' : 'text-success');
+                })
+                .catch(function () {
+                    aiBtn.disabled = aiLeft <= 0;
+                    aiSay('A generálás nem sikerült (hálózati hiba).', 'text-danger');
+                });
+        });
+
+        aiUndo.addEventListener('click', function () {
+            if (!before) return;
+            applyContent(before.subject, before.html);
+            before = null;
+            aiUndo.classList.add('d-none');
+            aiSay('A generálás előtti tartalom visszaállítva.', 'text-muted');
+        });
+    }
+
     // ---------- teszt email ----------
 
     document.getElementById('mailTestBtn').addEventListener('click', function () {

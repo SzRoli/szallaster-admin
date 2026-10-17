@@ -40,6 +40,34 @@ public partial class AdminController
         return View(rows);
     }
 
+    /// <summary>
+    /// Belépés a partner admin-felületére: az admin a partner nevében dolgozhat (mindent lát és
+    /// szerkeszthet, amit a partner), a felső sávból bármikor visszaléphet. Admin fiókba nem
+    /// lehet így belépni.
+    /// </summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Impersonate(int partnerId, [FromServices] IOptions<AdminOptions> adminOptions)
+    {
+        var self = User.GetPartnerId();
+        var target = await _db.Partners.FirstOrDefaultAsync(p => p.Id == partnerId);
+        var admin = await _db.Partners.FirstOrDefaultAsync(p => p.Id == self);
+        if (target is null || admin is null)
+        {
+            TempData["Error"] = "A partner nem található.";
+            return RedirectToAction(nameof(Subscriptions));
+        }
+        if (target.Id == admin.Id || adminOptions.Value.IsAdmin(target.Email))
+        {
+            TempData["Error"] = "Admin fiók felületére nem lehet partnerként belépni.";
+            return RedirectToAction(nameof(Subscriptions));
+        }
+
+        await _log.InfoAsync("AdminController.Impersonate", "Impersonate",
+            $"Admin ({admin.Email}) belépett a partner felületére: {target.Email} (#{target.Id}).");
+        await Impersonation.SignInPartnerAsync(HttpContext, target, adminOptions.Value, isPersistent: false, impersonator: admin);
+        return RedirectToAction("Index", "Dashboard");
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SubscriptionSetDate(int id, DateTime newDate, [FromServices] IOptions<StripeOptions> stripeOptions)
     {

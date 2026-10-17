@@ -17,10 +17,45 @@ namespace foglalas.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.20")
+                .HasAnnotation("ProductVersion", "9.0.19")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+            modelBuilder.Entity("foglalas.Models.AiEmailGeneration", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PartnerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("Succeeded")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartnerId", "CreatedAtUtc");
+
+                    b.ToTable("AiEmailGenerations");
+                });
 
             modelBuilder.Entity("foglalas.Models.Amenity", b =>
                 {
@@ -850,6 +885,11 @@ namespace foglalas.Migrations
                     b.Property<Guid?>("BookingGroupId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("BookingNumber")
+                        .HasMaxLength(6)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(6)");
+
                     b.Property<int>("Children")
                         .HasColumnType("int");
 
@@ -964,6 +1004,10 @@ namespace foglalas.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BookingNumber")
+                        .IsUnique()
+                        .HasFilter("[BookingNumber] IS NOT NULL");
 
                     b.HasIndex("ReviewToken")
                         .IsUnique()
@@ -1688,6 +1732,10 @@ namespace foglalas.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<decimal?>("EvChargingPricePerKwh")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
                     b.Property<int?>("FreeChildAgeLimit")
                         .HasColumnType("int");
 
@@ -1733,6 +1781,9 @@ namespace foglalas.Migrations
                     b.Property<string>("Street")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TagsJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");
@@ -1848,9 +1899,6 @@ namespace foglalas.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<bool>("AllYear")
-                        .HasColumnType("bit");
-
                     b.Property<bool>("AllowGapFill")
                         .HasColumnType("bit");
 
@@ -1860,15 +1908,13 @@ namespace foglalas.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<decimal?>("FridayPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
+                    b.Property<int>("Days")
+                        .HasColumnType("int");
 
-                    b.Property<decimal?>("HolidayPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
 
-                    b.Property<bool>("IsActive")
+                    b.Property<bool>("IsDayOverride")
                         .HasColumnType("bit");
 
                     b.Property<int?>("MaxLeadDays")
@@ -1877,49 +1923,23 @@ namespace foglalas.Migrations
                     b.Property<int?>("MaxNights")
                         .HasColumnType("int");
 
+                    b.Property<int>("MaxOccupancy")
+                        .HasColumnType("int");
+
                     b.Property<int>("MinLeadDays")
                         .HasColumnType("int");
 
                     b.Property<int>("MinNights")
                         .HasColumnType("int");
 
-                    b.Property<int>("MonthFrom")
+                    b.Property<int>("MinOccupancy")
                         .HasColumnType("int");
-
-                    b.Property<int>("MonthTo")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("nvarchar(150)");
-
-                    b.Property<decimal?>("PostHolidayPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
-
-                    b.Property<decimal?>("PreHolidayPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
 
                     b.Property<int>("PropertyId")
                         .HasColumnType("int");
 
-                    b.Property<decimal?>("SaturdayPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
-
-                    b.Property<string>("SeasonLabel")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<decimal?>("SundayPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
-
-                    b.Property<decimal>("WeekdayPrice")
-                        .HasPrecision(12, 2)
-                        .HasColumnType("decimal(12,2)");
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
 
                     b.HasKey("Id");
 
@@ -1928,6 +1948,35 @@ namespace foglalas.Migrations
                     b.HasIndex("PropertyId");
 
                     b.ToTable("RatePlans");
+                });
+
+            modelBuilder.Entity("foglalas.Models.RatePlanOccupancyPrice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal?>("GapFillSurchargePercent")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
+                    b.Property<int>("GuestCount")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<int>("RatePlanId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RatePlanId");
+
+                    b.ToTable("RatePlanOccupancyPrices");
                 });
 
             modelBuilder.Entity("foglalas.Models.Review", b =>
@@ -2487,6 +2536,17 @@ namespace foglalas.Migrations
                     b.ToTable("Workspaces");
                 });
 
+            modelBuilder.Entity("foglalas.Models.AiEmailGeneration", b =>
+                {
+                    b.HasOne("foglalas.Models.Partner", "Partner")
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Partner");
+                });
+
             modelBuilder.Entity("foglalas.Models.Apartment", b =>
                 {
                     b.HasOne("foglalas.Models.AvailabilityRule", "AvailabilityRule")
@@ -2868,6 +2928,17 @@ namespace foglalas.Migrations
                     b.Navigation("Property");
                 });
 
+            modelBuilder.Entity("foglalas.Models.RatePlanOccupancyPrice", b =>
+                {
+                    b.HasOne("foglalas.Models.RatePlan", "RatePlan")
+                        .WithMany("OccupancyPrices")
+                        .HasForeignKey("RatePlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("RatePlan");
+                });
+
             modelBuilder.Entity("foglalas.Models.Review", b =>
                 {
                     b.HasOne("foglalas.Models.Apartment", "Apartment")
@@ -3069,6 +3140,11 @@ namespace foglalas.Migrations
                     b.Navigation("Rooms");
 
                     b.Navigation("TouristTax");
+                });
+
+            modelBuilder.Entity("foglalas.Models.RatePlan", b =>
+                {
+                    b.Navigation("OccupancyPrices");
                 });
 
             modelBuilder.Entity("foglalas.Models.Review", b =>

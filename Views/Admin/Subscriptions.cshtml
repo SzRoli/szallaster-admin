@@ -91,6 +91,15 @@ else
                         <td class="small">@(s.CurrentPeriodEndUtc?.ToLocalTime().ToString("yyyy.MM.dd.") ?? "—")</td>
                         <td class="text-end">
                             <div class="d-flex gap-1 justify-content-end flex-wrap">
+                                @if (s.Partner is not null)
+                                {
+                                    <form asp-action="Impersonate" method="post" class="d-inline"
+                                          title="Belépés @partnerName admin-felületére: azt látod és szerkesztheted, amit ő.">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="partnerId" value="@s.PartnerId"/>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">👁 Belépés</button>
+                                    </form>
+                                }
                                 @if (s.Provider == foglalas.Models.PaymentProvider.Stripe && s.Status != foglalas.Models.SubscriptionStatus.Cancelled)
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#dateModal-@s.Id">Dátum</button>

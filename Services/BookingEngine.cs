@@ -99,19 +99,24 @@ public class BookingEngine
     // ---------- Időszakos árszabályok (RatePlan) ----------
 
     /// <summary>
-    /// A napra vonatkozó árszabály kiválasztása: az egység-specifikus szabály erősebb
-    /// a szálláshely-szintűnél; azonos szinten a szűkebb hónap-tartomány nyer (a
-    /// szezonális felülírja az egész éveset); azonos szűkösségnél a magasabb
-    /// (szigorúbb) napi ár érvényesül.
-    /// null, ha a napot nem fedi aktív szabály — ilyenkor a nap nem foglalható.
+    /// A napra és létszámra vonatkozó árszabály kiválasztása: az egység-specifikus szabály
+    /// erősebb a szálláshely-szintűnél; azonos szinten a rövidebb (szűkebb) dátum-tartomány
+    /// nyer; azonos szűkösségnél a magasabb (szigorúbb) ár érvényesül. Egy szabály csak akkor
+    /// jön szóba, ha a napot lefedi, a bejelölt naptípusai közé tartozik, a létszám a
+    /// Min/MaxOccupancy tartományába esik, ÉS van ára arra a létszámra.
+    /// null, ha a napot/létszámot semmilyen szabály nem árazza — ilyenkor nem foglalható.
     /// </summary>
-    public static RatePlan? PlanFor(IEnumerable<RatePlan> plans, int apartmentId, DateOnly night)
+    public static RatePlan? PlanFor(IEnumerable<RatePlan> plans, int apartmentId, DateOnly night, int guests)
     {
         RatePlan? best = null;
+        var overridden = HasDayOverride(plans, apartmentId, night);
         foreach (var plan in plans)
         {
-            if (!plan.IsActive || !plan.Covers(night)) continue;
+            if (!plan.AppliesTo(night)) continue;
             if (plan.ApartmentId is not null && plan.ApartmentId != apartmentId) continue;
+            if (overridden && !plan.IsDayOverride) continue;
+            if (guests < plan.MinOccupancy || guests > plan.MaxOccupancy) continue;
+            if (plan.PriceFor(guests) is null) continue;
             if (best is null) { best = plan; continue; }
 
             var bestSpecific = best.ApartmentId is not null;
@@ -121,38 +126,25 @@ public class BookingEngine
                 if (planSpecific) best = plan;
                 continue;
             }
-            if (plan.RangeMonths < best.RangeMonths) best = plan;
-            else if (plan.RangeMonths == best.RangeMonths
-                     && PlanNightPrice(plan, night) > PlanNightPrice(best, night)) best = plan;
+            if (plan.RangeDays < best.RangeDays) best = plan;
+            else if (plan.RangeDays == best.RangeDays
+                     && plan.PriceFor(guests) > best.PriceFor(guests)) best = plan;
         }
         return best;
     }
 
-    /// <summary>Egy éjszaka ára az árszabályból, a nap ártípusa szerint (üres ártípus a hétköznapi árra esik vissza).</summary>
-    public static decimal PlanNightPrice(RatePlan plan, DateOnly night)
-    {
-        // Az alap a nap napja szerinti ár (péntek/szombat/vasárnap/hétköznap)...
-        var baseline = night.DayOfWeek switch
-        {
-            DayOfWeek.Friday => plan.FridayPrice ?? plan.WeekdayPrice,
-            DayOfWeek.Saturday => plan.SaturdayPrice ?? plan.WeekdayPrice,
-            DayOfWeek.Sunday => plan.SundayPrice ?? plan.WeekdayPrice,
-            _ => plan.WeekdayPrice
-        };
-        // ...amit az ünnepnapi ártípus felülír, ha van rá ár.
-        return KindOf(night) switch
-        {
-            DayKind.Holiday => plan.HolidayPrice ?? baseline,
-            DayKind.PreHoliday => plan.PreHolidayPrice ?? baseline,
-            DayKind.PostHoliday => plan.PostHolidayPrice ?? baseline,
-            _ => baseline
-        };
-    }
+    /// <summary>
+    /// Van-e az éjszakára naptárból megadott napi felülírás (<see cref="RatePlan.IsDayOverride"/>)
+    /// az egységre — ha igen, a normál árszabályok arra az éjszakára nem számítanak.
+    /// </summary>
+    public static bool HasDayOverride(IEnumerable<RatePlan> plans, int apartmentId, DateOnly night) =>
+        plans.Any(p => p.IsDayOverride && p.ApartmentId == apartmentId && p.AppliesTo(night));
 
     /// <summary>Egy szálláshely (és egység) összes szabálya — a hívó tölti be egyszer.</summary>
     public async Task<List<RatePlan>> RatePlansAsync(int propertyId) =>
         await _db.RatePlans.AsNoTracking()
-            .Where(p => p.PropertyId == propertyId && p.IsActive)
+            .Include(p => p.OccupancyPrices)
+            .Where(p => p.PropertyId == propertyId)
             .ToListAsync();
 
     /// <summary>
@@ -162,9 +154,16 @@ public class BookingEngine
     /// A freeChildren (a szálláshely FreeChildAgeLimit-je alatti gyermekek száma) díjmentes —
     /// a fő/éj szorzóba nem számít bele, csak a vendéglétszám megjelenítésénél/kapacitásnál.
     /// </summary>
+    /// <param name="isGapFillStay">Igaz, ha a foglalás csak a "rövidebb foglalás engedélyezése"
+    /// kivétellel (a foglalások közé szorult, minimumnál rövidebb rés kitöltése) jött létre — ezt
+    /// a hívó dönti el előre (ld. <see cref="IsGapFillEligibleAsync"/>), mert ehhez a foglalás
+    /// környezetét (szomszédos foglalások/zárolások) kell ismerni, amit ez a statikus metódus
+    /// nem ér el. Ilyenkor a MinNights korlát nem érvényesül, de a szabály soronkénti
+    /// felár-százaléka (<see cref="RatePlanOccupancyPrice.GapFillSurchargePercent"/>) igen.</param>
     public static StayQuote QuoteStay(Apartment unit, IReadOnlyList<RatePlan> plans, TouristTax? tax,
         DateOnly start, DateOnly end, int adults, int children, int freeChildren = 0,
-        IReadOnlyDictionary<DateOnly, decimal>? dayPrices = null, DateOnly? bookedOn = null)
+        IReadOnlyDictionary<DateOnly, decimal>? dayPrices = null, DateOnly? bookedOn = null,
+        bool isGapFillStay = false)
     {
         var quote = new StayQuote();
         if (end <= start)
@@ -186,6 +185,10 @@ public class BookingEngine
         {
             decimal price;
             string label;
+            // A régi (örökölt) árazásnál a szoba PriceMode-ja szerint kell a fő-vel szorozni;
+            // az új, létszám szerinti RatePlan-áraknál a létszám már benne van a kiválasztott
+            // ár összegében, azt nem szabad tovább szorozni.
+            var applyPriceModeMultiplier = true;
 
             if (dayPrices is not null && dayPrices.TryGetValue(d, out var custom))
             {
@@ -194,10 +197,10 @@ public class BookingEngine
             }
             else if (hasPlans)
             {
-                var plan = PlanFor(plans, unit.Id, d);
+                var plan = PlanFor(plans, unit.Id, d, guests);
                 if (plan is null)
                 {
-                    quote.Error = "A választott időszak egy részére nincs meghirdetett ár — nem foglalható.";
+                    quote.Error = "A választott időszak/létszám egy részére nincs meghirdetett ár — nem foglalható.";
                     return quote;
                 }
 
@@ -212,10 +215,15 @@ public class BookingEngine
                     quote.Error = $"Ez az időszak legfeljebb {maxLead} nappal előre foglalható.";
                     return quote;
                 }
+                var usesGapFill = false;
                 if (nights < plan.MinNights)
                 {
-                    quote.Error = $"Erre az időszakra minimum {plan.MinNights} éjszaka foglalható.";
-                    return quote;
+                    if (!(isGapFillStay && plan.AllowGapFill))
+                    {
+                        quote.Error = $"Erre az időszakra minimum {plan.MinNights} éjszaka foglalható.";
+                        return quote;
+                    }
+                    usesGapFill = true;
                 }
                 if (plan.MaxNights is int maxN && nights > maxN)
                 {
@@ -223,8 +231,9 @@ public class BookingEngine
                     return quote;
                 }
 
-                price = PlanNightPrice(plan, d);
-                label = KindLabel(KindOf(d));
+                price = (usesGapFill ? plan.GapFillPriceFor(guests) : plan.PriceFor(guests))!.Value;
+                label = usesGapFill ? KindLabel(KindOf(d)) + " (rövidebb foglalás felárral)" : KindLabel(KindOf(d));
+                applyPriceModeMultiplier = false;
             }
             else
             {
@@ -239,7 +248,7 @@ public class BookingEngine
                 label = KindLabel(KindOf(d));
             }
 
-            if (unit.PriceMode == PriceMode.PerPerson) price *= guests;
+            if (applyPriceModeMultiplier && unit.PriceMode == PriceMode.PerPerson) price *= guests;
             buckets[(label, price)] = buckets.TryGetValue((label, price), out var c) ? c + 1 : 1;
         }
 
@@ -271,14 +280,15 @@ public class BookingEngine
         return quote;
     }
 
-    /// <summary>A szoba szálláshelyének aktív időszakos árszabályai (ha be vannak töltve).</summary>
+    /// <summary>A szoba szálláshelyének időszakos árszabályai (ha be vannak töltve).</summary>
     public static IReadOnlyList<RatePlan> PlansOf(Apartment a) =>
         a.Property?.RatePlans is { Count: > 0 } plans
-            ? plans.Where(p => p.IsActive).ToList()
+            ? plans.ToList()
             : Array.Empty<RatePlan>();
 
     /// <summary>
-    /// Egy éjszaka ára egy egységre: napi egyedi ár → időszakos árszabály →
+    /// Egy éjszaka "-tól" ára egy egységre, létszámtól függetlenül (pl. a naptár napi cellájához):
+    /// napi egyedi ár → az adott napra érvényes szabályok legolcsóbb megadott létszám-ára →
     /// (örökölt) hónap-alapú árszabály. null = nincs ár, a nap nem foglalható.
     /// </summary>
     public static decimal? UnitNightPrice(Apartment a, DateOnly night, IReadOnlyDictionary<DateOnly, decimal>? dayPrices = null)
@@ -289,8 +299,17 @@ public class BookingEngine
         var plans = PlansOf(a);
         if (plans.Count > 0)
         {
-            var plan = PlanFor(plans, a.Id, night);
-            return plan is null ? null : PlanNightPrice(plan, night);
+            decimal? min = null;
+            var overridden = HasDayOverride(plans, a.Id, night);
+            foreach (var plan in plans)
+            {
+                if (!plan.AppliesTo(night)) continue;
+                if (plan.ApartmentId is not null && plan.ApartmentId != a.Id) continue;
+                if (overridden && !plan.IsDayOverride) continue;
+                foreach (var op in plan.OccupancyPrices)
+                    if (min is null || op.Price < min) min = op.Price;
+            }
+            return min;
         }
 
         return NightPrice(a.PriceRule, night);
@@ -343,7 +362,9 @@ public class BookingEngine
 
     /// <summary>
     /// A tartózkodás teljes ára (éjszakánként összegezve). null, ha bármelyik
-    /// éjszakára nincs ár. Fő/éj módban a létszámmal szorzunk.
+    /// éjszakára nincs ár. Létszám szerinti árszabályoknál (RatePlan) az adott létszámhoz
+    /// megadott éjszakai ár számít — ha arra a létszámra nincs kitöltött ár, null. Örökölt
+    /// árazásnál fő/éj módban a létszámmal szorzunk.
     /// </summary>
     public static decimal? StayPrice(Apartment apartment, DateOnly start, DateOnly end, int guests,
         IReadOnlyDictionary<DateOnly, decimal>? dayPrices = null, decimal priceDeltaPerNight = 0)
@@ -351,6 +372,24 @@ public class BookingEngine
         if (end <= start) return null;
 
         decimal total = 0;
+        var plans = PlansOf(apartment);
+        if (plans.Count > 0)
+        {
+            var g = Math.Max(1, guests);
+            for (var d = start; d < end; d = d.AddDays(1))
+            {
+                decimal night;
+                if (dayPrices is not null && dayPrices.TryGetValue(d, out var custom))
+                    night = apartment.PriceMode == PriceMode.PerPerson ? custom * g : custom;
+                else if (PlanFor(plans, apartment.Id, d, g)?.PriceFor(g) is decimal planPrice)
+                    night = planPrice;
+                else
+                    return null;
+                total += night + priceDeltaPerNight;
+            }
+            return total;
+        }
+
         for (var d = start; d < end; d = d.AddDays(1))
         {
             var night = UnitNightPrice(apartment, d, dayPrices);
@@ -359,6 +398,45 @@ public class BookingEngine
         }
 
         return apartment.PriceMode == PriceMode.PerPerson ? total * Math.Max(1, guests) : total;
+    }
+
+    /// <summary>
+    /// Mely létszámokra foglalható az egység a partner által kitöltött árak alapján.
+    /// Dátummal: az a létszám jó, amelyre a tartózkodás MINDEN éjszakájára van árszabály
+    /// kitöltött árral. Dátum nélkül: amelyre bármely még érvényes, az egységre vonatkozó
+    /// szabályban van ár. Árszabály nélkül (örökölt árazás) 1..férőhely. A férőhely
+    /// (MaxGuests) mindig felső korlát, ha meg van adva. Növekvő sorrendben.
+    /// </summary>
+    public static List<int> PricedGuestCounts(Apartment apartment, DateOnly? start, DateOnly? end, DateOnly? today = null)
+    {
+        var plans = PlansOf(apartment);
+        var cap = apartment.MaxGuests > 0 ? apartment.MaxGuests : 0;
+        if (plans.Count == 0)
+            return Enumerable.Range(1, Math.Max(1, cap)).ToList();
+
+        var relevant = plans.Where(p => p.ApartmentId is null || p.ApartmentId == apartment.Id).ToList();
+        var candidates = relevant
+            .SelectMany(p => p.OccupancyPrices
+                .Where(op => op.GuestCount >= p.MinOccupancy && op.GuestCount <= p.MaxOccupancy)
+                .Select(op => op.GuestCount))
+            .Where(g => g >= 1 && (cap == 0 || g <= cap))
+            .Distinct()
+            .OrderBy(g => g)
+            .ToList();
+
+        if (start is DateOnly s && end is DateOnly e && e > s)
+        {
+            return candidates.Where(g =>
+            {
+                for (var d = s; d < e; d = d.AddDays(1))
+                    if (PlanFor(relevant, apartment.Id, d, g) is null) return false;
+                return true;
+            }).ToList();
+        }
+
+        var now = today ?? DateOnly.FromDateTime(DateTime.Today);
+        return candidates.Where(g => relevant.Any(p => !p.IsExpired(now)
+            && g >= p.MinOccupancy && g <= p.MaxOccupancy && p.PriceFor(g) is not null)).ToList();
     }
 
     /// <summary>Az egyetlen ajánlat teljes ára a saját havi és férőhely-árazásával.</summary>
@@ -439,27 +517,30 @@ public class BookingEngine
         return true;
     }
 
-    /// <summary>A teljes tartózkodás szabály-ellenőrzése. null = rendben; egyébként a hibaüzenet.</summary>
-    public async Task<string?> ValidateStayAsync(Apartment apartment, DateOnly start, DateOnly end, int? ignoreBookingId = null)
+    /// <summary>A teljes tartózkodás szabály-ellenőrzése. null = rendben; egyébként a hibaüzenet.
+    /// A guests paraméter adja meg, mely árszabály jön szóba (létszám szerinti árazásnál
+    /// kötelező) — null esetén a napra eső bármelyik (létszámtól független) szabály elég.</summary>
+    public async Task<string?> ValidateStayAsync(Apartment apartment, DateOnly start, DateOnly end, int guests, int? ignoreBookingId = null)
     {
         if (end <= start) return "A távozás napja az érkezés után kell legyen.";
 
         var nights = end.DayNumber - start.DayNumber;
 
-        // Időszakos árszabályok: lefedettség + min/max éj + előfoglalási idő.
+        // Időszakos árszabályok: lefedettség + létszám + min/max éj + előfoglalási idő.
         var plans = PlansOf(apartment);
         if (plans.Count > 0)
         {
             var today = DateOnly.FromDateTime(DateTime.Today);
             for (var d = start; d < end; d = d.AddDays(1))
             {
-                var plan = PlanFor(plans, apartment.Id, d);
+                var plan = PlanFor(plans, apartment.Id, d, guests);
                 if (plan is null)
-                    return "A választott időszak egy részére nincs meghirdetett ár — nem foglalható.";
+                    return "A választott időszak/létszám egy részére nincs meghirdetett ár — nem foglalható.";
                 if (nights < plan.MinNights)
                 {
                     // Kivétel: ha a foglalások közé szorult szabad rés úgyis rövidebb a
-                    // minimumnál, ne maradjon kihasználatlanul — engedjük a rés lefoglalását.
+                    // minimumnál, ne maradjon kihasználatlanul — engedjük a rés lefoglalását
+                    // (a QuoteStay-nek ilyenkor a felár-százalékkal kell majd áraznia).
                     var gapExempt = plan.AllowGapFill
                         && await GapNightsAsync(apartment, start, end, plan.MinNights, ignoreBookingId) < plan.MinNights;
                     if (!gapExempt) return $"Erre az időszakra minimum {plan.MinNights} éjszaka foglalható.";
@@ -486,6 +567,40 @@ public class BookingEngine
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Igaz, ha a [start,end) tartózkodás valamelyik szabály MinNights-jánál rövidebb, és CSAK
+    /// azért foglalható, mert a "rövidebb foglalás engedélyezése" kivétel egy foglalások közé
+    /// szorult, úgyis kihasználatlan rést tölt ki. Ezt kell átadni a <see cref="QuoteStay"/>
+    /// isGapFillStay paraméterének, hogy a szabály soronkénti felár-százaléka érvényesüljön.
+    /// </summary>
+    public async Task<bool> IsGapFillEligibleAsync(Apartment apartment, DateOnly start, DateOnly end, int guests, int? ignoreBookingId = null)
+    {
+        if (end <= start) return false;
+        var nights = end.DayNumber - start.DayNumber;
+
+        var plans = PlansOf(apartment);
+        foreach (var plan in plans)
+        {
+            if (!plan.AllowGapFill || nights >= plan.MinNights) continue;
+            if (plan.ApartmentId is not null && plan.ApartmentId != apartment.Id) continue;
+            if (guests < plan.MinOccupancy || guests > plan.MaxOccupancy) continue;
+
+            var coversWholeStay = true;
+            for (var d = start; d < end; d = d.AddDays(1))
+            {
+                // Napi felülírással elfedett éjszakán a normál szabály nem érvényes.
+                if (plan.AppliesTo(d) && (plan.IsDayOverride || !HasDayOverride(plans, apartment.Id, d))) continue;
+                coversWholeStay = false;
+                break;
+            }
+            if (!coversWholeStay) continue;
+
+            if (await GapNightsAsync(apartment, start, end, plan.MinNights, ignoreBookingId) < plan.MinNights)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>

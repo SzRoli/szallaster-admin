@@ -87,7 +87,7 @@ public static class Labels
         if (c.HasFlag(BookingConditions.FullRefund)) parts.Add("Teljes visszatérítés");
         if (c.HasFlag(BookingConditions.PartialRefund)) parts.Add("Részleges visszatérítés");
         if (c.HasFlag(BookingConditions.NonRefundable)) parts.Add("Nem visszatéríthető");
-        if (c.HasFlag(BookingConditions.FlexibleRebooking)) parts.Add("Rugalmas átfoglalás");
+        if (c.HasFlag(BookingConditions.FlexibleRebooking)) parts.Add(FlexibleRebookingLabel);
         if (c.HasFlag(BookingConditions.InstantPayment)) parts.Add("Azonnali fizetés szükséges");
         if (c.HasFlag(BookingConditions.OnSitePayment)) parts.Add("Helyszíni fizetés");
         return string.Join(", ", parts);
@@ -102,6 +102,9 @@ public static class Labels
         _ => "Ellátás nélkül"
     };
 
+    /// <summary>A rugalmas átfoglalás megnevezése a vendégnek szóló megjegyzéssel.</summary>
+    public const string FlexibleRebookingLabel = "Rugalmas átfoglalás (átfoglalás esetén egyeztessen a szállásfoglalóval)";
+
     /// <summary>Egyetlen feltétel-flag megnevezése (a vendégoldali kombó-sorokhoz).</summary>
     public static string ConditionFlag(int flag) => flag switch
     {
@@ -109,7 +112,7 @@ public static class Labels
         (int)BookingConditions.FullRefund => "Teljes visszatérítés",
         (int)BookingConditions.PartialRefund => "Részleges visszatérítés",
         (int)BookingConditions.NonRefundable => "Nem visszatéríthető",
-        (int)BookingConditions.FlexibleRebooking => "Rugalmas átfoglalás",
+        (int)BookingConditions.FlexibleRebooking => FlexibleRebookingLabel,
         (int)BookingConditions.InstantPayment => "Azonnali fizetés szükséges",
         (int)BookingConditions.OnSitePayment => "Helyszíni fizetés",
         _ => "Feltétel"

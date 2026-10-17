@@ -24,15 +24,21 @@ public class OpenAiClient
     }
 
     /// <summary>Egy kör a modellel. A visszaadott node a "message" objektum (content és/vagy tool_calls).</summary>
-    public async Task<JsonNode> CompleteAsync(JsonArray messages, JsonArray? tools, CancellationToken ct = default)
+    /// <param name="maxTokens">A válasz hossz-korlátja (egy teljes HTML levélhez több kell).</param>
+    /// <param name="jsonResponse">true: a modell kötelezően egyetlen JSON objektummal válaszol.</param>
+    public async Task<JsonNode> CompleteAsync(JsonArray messages, JsonArray? tools, CancellationToken ct = default,
+        int maxTokens = 1200, bool jsonResponse = false, double temperature = 0.2)
     {
         var body = new JsonObject
         {
             ["model"] = _options.Model,
             ["messages"] = messages.DeepClone(),
-            ["temperature"] = 0.2,
-            ["max_tokens"] = 1200
+            ["temperature"] = temperature,
+            ["max_tokens"] = maxTokens
         };
+
+        if (jsonResponse)
+            body["response_format"] = new JsonObject { ["type"] = "json_object" };
 
         if (tools is not null && tools.Count > 0)
         {

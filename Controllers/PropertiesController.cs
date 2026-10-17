@@ -85,6 +85,27 @@ public class PropertiesController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>A szálláshely címkéi (felirat + háttér-/betűszín + forma). Legfeljebb egy
+    /// aktív — az jelenik meg a vendégoldali kártya képének bal felső sarkában.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveTags([FromBody] PropertyTagsDto dto)
+    {
+        if (dto is null) return BadRequest();
+        var workspaceId = await _workspace.GetIdAsync();
+        var property = await _db.Properties.FirstOrDefaultAsync(p => p.Id == dto.Id && p.WorkspaceId == workspaceId);
+        if (property is null) return NotFound();
+
+        property.TagsJson = PropertyTag.Serialize(dto.Tags);
+        property.UpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
+        var tags = property.Tags();
+        await _log.InfoAsync("PropertiesController.SaveTags", "Update",
+            $"Szálláshely címkék: '{property.Name}' → {tags.Count} db, aktív: '{tags.FirstOrDefault(t => t.Active)?.Text ?? "-"}'.");
+        return Json(new { ok = true, tags });
+    }
+
     // ---------- Varázsló ----------
 
     /// <summary>Új szálláshely indítása vagy meglévő folytatása/szerkesztése.</summary>
@@ -101,7 +122,7 @@ public class PropertiesController : Controller
                 .Include(x => x.Amenities)
                 .Include(x => x.HostUnit)
                 .Include(x => x.TouristTax)
-                .Include(x => x.RatePlans.OrderBy(r => r.Id))
+                .Include(x => x.RatePlans.OrderBy(r => r.Id)).ThenInclude(r => r.OccupancyPrices)
                 .Include(x => x.Rooms.OrderBy(r => r.Id)).ThenInclude(r => r.Beds)
                 .Include(x => x.Rooms).ThenInclude(r => r.Photos.OrderBy(p => p.SortOrder))
                 .Include(x => x.Rooms).ThenInclude(r => r.Amenities)
@@ -140,6 +161,7 @@ public class PropertiesController : Controller
             {
                 bedTypes = bedTypes.Select(b => new { b.Id, b.Name, b.Capacity }),
                 amenities = amenities.Select(a => new { a.Id, a.Name, a.Icon, a.Category, scope = (int)a.Scope }),
+                evAmenityId = amenities.FirstOrDefault(a => a.IsEvCharging)?.Id,
                 spaceTypes = Enum.GetValues<SpaceType>().Select(t => new { value = (int)t, label = Labels.Of(t) }),
                 holidays
             }
@@ -631,6 +653,14 @@ public class PropertiesController : Controller
         foreach (var amenityId in wanted.Where(idw => property.Amenities.All(a => a.AmenityId != idw)))
             property.Amenities.Add(new PropertyAmenity { AmenityId = amenityId });
 
+        // A töltési díj csak bejelölt töltés-szolgáltatás mellett értelmes.
+        var evAmenityId = await _db.Amenities.Where(a => a.Name == Amenity.EvChargingName)
+            .Select(a => (int?)a.Id).FirstOrDefaultAsync();
+        property.EvChargingPricePerKwh = evAmenityId is int evId && wanted.Contains(evId)
+                                         && dto.EvChargingPricePerKwh is > 0 and <= 1_000_000
+            ? Math.Round(dto.EvChargingPricePerKwh.Value, 2)
+            : null;
+
         await TouchAsync(property, 9);
         return Json(new { ok = true });
     }
@@ -651,10 +681,10 @@ public class PropertiesController : Controller
         {
             var room = property.Rooms.FirstOrDefault(r => r.Id == entry.ApartmentId);
             if (room is null) continue;
-            room.Conditions = entry.Conditions;
+            room.Conditions = entry.Conditions & ~ConditionPrice.Retired;
         }
         property.HouseRules = dto.HouseRules;
-        property.ConditionPricesJson = FlagPrices.Serialize(dto.Prices);
+        property.ConditionPricesJson = ConditionPrice.Serialize(dto.Prices);
 
         await TouchAsync(property, 10);
         return Json(new { ok = true });
@@ -698,7 +728,7 @@ public class PropertiesController : Controller
         return Json(new { ok = true });
     }
 
-    /// <summary>Hónap-alapú árszabályok + idegenforgalmi adó.</summary>
+    /// <summary>Naptáras időszakhoz és létszámhoz kötött árszabályok + idegenforgalmi adó.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveRates([FromBody] WizardRatesDto dto)
@@ -706,7 +736,7 @@ public class PropertiesController : Controller
         if (dto is null) return BadRequest();
         var workspaceId = await _workspace.GetIdAsync();
         var property = await _db.Properties
-            .Include(p => p.RatePlans)
+            .Include(p => p.RatePlans).ThenInclude(r => r.OccupancyPrices)
             .Include(p => p.TouristTax)
             .Include(p => p.Rooms)
             .FirstOrDefaultAsync(p => p.Id == dto.Id && p.WorkspaceId == workspaceId);
@@ -722,16 +752,21 @@ public class PropertiesController : Controller
         for (var i = 0; i < dto.Plans.Count; i++)
         {
             var plan = dto.Plans[i];
-            if (string.IsNullOrWhiteSpace(plan.Name)) { errors[$"plan{i}.name"] = "A szabály neve kötelező."; continue; }
-            if (!plan.AllYear && (plan.MonthFrom is < 1 or > 12 || plan.MonthTo is < 1 or > 12))
-            { errors[$"plan{i}.monthFrom"] = "Érvénytelen hónap-tartomány."; continue; }
-            if (plan.WeekdayPrice <= 0) { errors[$"plan{i}.weekdayPrice"] = "A hétköznapi alapár kötelező."; continue; }
+            if (plan.EndDate < plan.StartDate)
+            { errors[$"plan{i}.endDate"] = "A záró dátum nem lehet a kezdő dátum előtt."; continue; }
+            if ((plan.Days & (int)RuleDays.All) == 0)
+            { errors[$"plan{i}.days"] = "Legalább egy napot ki kell jelölni."; continue; }
+            if (plan.MaxOccupancy < Math.Max(1, plan.MinOccupancy))
+            { errors[$"plan{i}.maxOccupancy"] = "A max. létszám nem lehet kisebb a minimumnál."; continue; }
+            if (!plan.Prices.Any(x => x.GuestCount >= plan.MinOccupancy && x.GuestCount <= plan.MaxOccupancy))
+            { errors[$"plan{i}.prices"] = "Legalább egy létszámhoz meg kell adni árat."; continue; }
             parsed.Add(plan);
         }
         if (errors.Count > 0) return Json(new { ok = false, errors });
 
         var keepIds = dto.Plans.Where(p => p.Id > 0).Select(p => p.Id).ToHashSet();
-        foreach (var plan in property.RatePlans.Where(p => !keepIds.Contains(p.Id)).ToList())
+        // A naptárból megadott napi felülírások nem a varázsló táblázatához tartoznak — azokat nem törli.
+        foreach (var plan in property.RatePlans.Where(p => !p.IsDayOverride && !keepIds.Contains(p.Id)).ToList())
             _db.RatePlans.Remove(plan);
 
         var saved = new List<object>();
@@ -740,7 +775,7 @@ public class PropertiesController : Controller
             RatePlan plan;
             if (planDto.Id > 0)
             {
-                var found = property.RatePlans.FirstOrDefault(p => p.Id == planDto.Id);
+                var found = property.RatePlans.FirstOrDefault(p => p.Id == planDto.Id && !p.IsDayOverride);
                 if (found is null) continue;
                 plan = found;
             }
@@ -750,25 +785,32 @@ public class PropertiesController : Controller
                 property.RatePlans.Add(plan);
             }
 
-            plan.Name = planDto.Name.Trim();
-            plan.SeasonLabel = planDto.SeasonLabel?.Trim();
             plan.ApartmentId = planDto.ApartmentId is int aid && roomIds.Contains(aid) ? aid : null;
-            plan.AllYear = planDto.AllYear;
-            plan.MonthFrom = planDto.AllYear ? 1 : Math.Clamp(planDto.MonthFrom, 1, 12);
-            plan.MonthTo = planDto.AllYear ? 12 : Math.Clamp(planDto.MonthTo, 1, 12);
+            plan.StartDate = planDto.StartDate;
+            plan.EndDate = planDto.EndDate;
+            plan.Days = (RuleDays)(planDto.Days & (int)RuleDays.All);
             plan.MinNights = Math.Clamp(planDto.MinNights, 1, 365);
             plan.AllowGapFill = planDto.AllowGapFill;
             plan.MaxNights = planDto.MaxNights is int mn ? Math.Clamp(mn, 1, 365) : null;
             plan.MinLeadDays = Math.Clamp(planDto.MinLeadDays, 0, 365);
             plan.MaxLeadDays = planDto.MaxLeadDays is int ml ? Math.Clamp(ml, 1, 730) : null;
-            plan.IsActive = planDto.IsActive;
-            plan.WeekdayPrice = planDto.WeekdayPrice;
-            plan.FridayPrice = planDto.FridayPrice;
-            plan.SaturdayPrice = planDto.SaturdayPrice;
-            plan.SundayPrice = planDto.SundayPrice;
-            plan.HolidayPrice = planDto.HolidayPrice;
-            plan.PreHolidayPrice = planDto.PreHolidayPrice;
-            plan.PostHolidayPrice = planDto.PostHolidayPrice;
+            plan.MinOccupancy = Math.Max(1, planDto.MinOccupancy);
+            plan.MaxOccupancy = Math.Max(plan.MinOccupancy, planDto.MaxOccupancy);
+
+            // A létszám szerinti ártábla mindig teljes cserével frissül (kevés sor, egyszerűbb, mint az id-diffelés).
+            plan.OccupancyPrices.Clear();
+            foreach (var priceDto in planDto.Prices)
+            {
+                if (priceDto.GuestCount < plan.MinOccupancy || priceDto.GuestCount > plan.MaxOccupancy) continue;
+                if (priceDto.Price <= 0) continue;
+                plan.OccupancyPrices.Add(new RatePlanOccupancyPrice
+                {
+                    GuestCount = priceDto.GuestCount,
+                    Price = priceDto.Price,
+                    GapFillSurchargePercent = plan.AllowGapFill && priceDto.GapFillSurchargePercent > 0
+                        ? Math.Clamp(priceDto.GapFillSurchargePercent.Value, 0, 500) : null
+                });
+            }
 
             await _db.SaveChangesAsync();
             saved.Add(new { clientIndex = dto.Plans.IndexOf(planDto), id = plan.Id });
@@ -837,8 +879,8 @@ public class PropertiesController : Controller
             problems.Add("Legalább egy foglalható egység szükséges (7. lépés).");
         if (property.Rooms.Where(r => r.IsActive).All(r => r.MaxGuests == 0))
             problems.Add("Adj meg ágyakat a szobáknál, hogy legyen férőhely (7. lépés).");
-        if (!property.RatePlans.Any(p => p.IsActive))
-            problems.Add("Hozz létre legalább egy aktív árszabályt (13. lépés).");
+        if (!property.RatePlans.Any(r => !r.IsDayOverride))
+            problems.Add("Hozz létre legalább egy árszabályt (13. lépés).");
         if (problems.Count > 0) return Json(new { ok = false, problems });
 
         property.WizardCompleted = true;
@@ -997,6 +1039,7 @@ public class PropertiesController : Controller
         p.WizardCompleted,
         photos = p.Photos.OrderBy(x => x.SortOrder).Select(x => new { x.Id, x.Url, x.Caption, x.IsCover }),
         amenityIds = p.Amenities.Select(a => a.AmenityId),
+        p.EvChargingPricePerKwh,
         host = p.HostUnit is null ? null : new
         {
             p.HostUnit.Id, p.HostUnit.OfficialName, p.HostUnit.TaxNumber, p.HostUnit.NtakRegNumber,
@@ -1015,13 +1058,14 @@ public class PropertiesController : Controller
         mealPrices = p.MealPrices(),
         conditionPrices = p.ConditionPrices(),
         p.FreeChildAgeLimit,
-        ratePlans = p.RatePlans.OrderBy(r => r.Id).Select(r => new
+        ratePlans = p.RatePlans.Where(r => !r.IsDayOverride).OrderBy(r => r.Id).Select(r => new
         {
-            r.Id, r.ApartmentId, r.Name, r.SeasonLabel,
-            r.AllYear, r.MonthFrom, r.MonthTo,
-            r.MinNights, r.AllowGapFill, r.MaxNights, r.MinLeadDays, r.MaxLeadDays, r.IsActive,
-            r.WeekdayPrice, r.FridayPrice, r.SaturdayPrice, r.SundayPrice,
-            r.HolidayPrice, r.PreHolidayPrice, r.PostHolidayPrice
+            r.Id, r.ApartmentId,
+            startDate = r.StartDate.ToString("yyyy-MM-dd"), endDate = r.EndDate.ToString("yyyy-MM-dd"),
+            days = (int)r.Days,
+            r.MinNights, r.AllowGapFill, r.MaxNights, r.MinLeadDays, r.MaxLeadDays,
+            r.MinOccupancy, r.MaxOccupancy,
+            prices = r.OccupancyPrices.OrderBy(x => x.GuestCount).Select(x => new { x.GuestCount, x.Price, x.GapFillSurchargePercent })
         }),
         units = p.Rooms.OrderBy(r => r.Id).Select(r => new
         {

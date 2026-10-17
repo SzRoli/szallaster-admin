@@ -19,6 +19,7 @@ public class AppDbContext : DbContext
     public DbSet<PropertyAmenity> PropertyAmenities => Set<PropertyAmenity>();
     public DbSet<HostUnit> HostUnits => Set<HostUnit>();
     public DbSet<RatePlan> RatePlans => Set<RatePlan>();
+    public DbSet<RatePlanOccupancyPrice> RatePlanOccupancyPrices => Set<RatePlanOccupancyPrice>();
     public DbSet<TouristTax> TouristTaxes => Set<TouristTax>();
     public DbSet<ChannelMapping> ChannelMappings => Set<ChannelMapping>();
     public DbSet<ApartmentSpacePhoto> ApartmentSpacePhotos => Set<ApartmentSpacePhoto>();
@@ -62,6 +63,7 @@ public class AppDbContext : DbContext
     // --- AI súgó (csevegések és üzeneteik) ---
     public DbSet<ChatConversation> ChatConversations => Set<ChatConversation>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<AiEmailGeneration> AiEmailGenerations => Set<AiEmailGeneration>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -131,6 +133,7 @@ public class AppDbContext : DbContext
             e.Ignore(x => x.IsSingleUnit);
             e.Ignore(x => x.HasSpaces);
             e.Property(x => x.Currency).HasConversion<int>();
+            e.Property(x => x.EvChargingPricePerKwh).HasPrecision(12, 2);
         });
 
         b.Entity<PropertyAmenity>(e =>
@@ -160,14 +163,8 @@ public class AppDbContext : DbContext
         {
             e.HasIndex(x => x.PropertyId);
             e.HasIndex(x => x.ApartmentId);
-            e.Property(x => x.WeekdayPrice).HasPrecision(12, 2);
-            e.Property(x => x.FridayPrice).HasPrecision(12, 2);
-            e.Property(x => x.SaturdayPrice).HasPrecision(12, 2);
-            e.Property(x => x.SundayPrice).HasPrecision(12, 2);
-            e.Property(x => x.HolidayPrice).HasPrecision(12, 2);
-            e.Property(x => x.PreHolidayPrice).HasPrecision(12, 2);
-            e.Property(x => x.PostHolidayPrice).HasPrecision(12, 2);
-            e.Ignore(x => x.RangeMonths);
+            e.Property(x => x.Days).HasConversion<int>();
+            e.Ignore(x => x.RangeDays);
             e.HasOne(x => x.Property)
                 .WithMany(p => p.RatePlans)
                 .HasForeignKey(x => x.PropertyId)
@@ -178,6 +175,17 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.ApartmentId)
                 .OnDelete(DeleteBehavior.ClientSetNull);
+        });
+
+        b.Entity<RatePlanOccupancyPrice>(e =>
+        {
+            e.HasIndex(x => x.RatePlanId);
+            e.Property(x => x.Price).HasPrecision(12, 2);
+            e.Property(x => x.GapFillSurchargePercent).HasPrecision(6, 2);
+            e.HasOne(x => x.RatePlan)
+                .WithMany(p => p.OccupancyPrices)
+                .HasForeignKey(x => x.RatePlanId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<TouristTax>(e =>
@@ -372,6 +380,7 @@ public class AppDbContext : DbContext
         b.Entity<Amenity>(e =>
         {
             e.Property(x => x.Scope).HasConversion<int>();
+            e.Ignore(x => x.IsEvCharging);
             // Booking-szerű, kategorizált szolgáltatás-katalógus.
             // Scope: hol értelmezhető — a szálláshelyen (Property), a szobában (Room), vagy mindkettőn (Both).
             e.HasData(
@@ -447,6 +456,8 @@ public class AppDbContext : DbContext
 
         b.Entity<Booking>(e =>
         {
+            e.Property(x => x.BookingNumber).HasMaxLength(6).IsUnicode(false);
+            e.HasIndex(x => x.BookingNumber).IsUnique().HasFilter("[BookingNumber] IS NOT NULL");
             e.HasIndex(x => new { x.ApartmentId, x.StartDate });
             e.HasIndex(x => x.WorkspaceId);
             e.HasIndex(x => x.ReviewToken).IsUnique();
@@ -658,6 +669,17 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        b.Entity<AiEmailGeneration>(e =>
+        {
+            // A napi keret partnerenként a mai generálásokat számolja.
+            e.HasIndex(x => new { x.PartnerId, x.CreatedAtUtc });
+            e.Property(x => x.Type).HasConversion<int>();
+            e.HasOne(x => x.Partner)
+                .WithMany()
+                .HasForeignKey(x => x.PartnerId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<PageView>(e =>
         {
             e.HasIndex(x => x.TimestampUtc);
@@ -669,5 +691,30 @@ public class AppDbContext : DbContext
         });
 
         base.OnModelCreating(b);
+    }
+
+    // ---------- Foglalási azonosító kiosztása mentéskor ----------
+    // Minden új foglalás (bármelyik kódútról jön) mentés előtt megkapja a 6 jegyű egyedi
+    // azonosítóját (BookingNumber) — így egyetlen létrehozási hely sem felejtheti el.
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        AssignBookingNumbersAsync(CancellationToken.None).GetAwaiter().GetResult();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        await AssignBookingNumbersAsync(cancellationToken);
+        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private async Task AssignBookingNumbersAsync(CancellationToken ct)
+    {
+        var pending = ChangeTracker.Entries<Booking>()
+            .Where(e => e.State == EntityState.Added && string.IsNullOrEmpty(e.Entity.BookingNumber))
+            .Select(e => e.Entity)
+            .ToList();
+        if (pending.Count > 0) await foglalas.Services.BookingNumbers.AssignAsync(this, pending, ct);
     }
 }

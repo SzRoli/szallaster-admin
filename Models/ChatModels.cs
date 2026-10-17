@@ -59,3 +59,29 @@ public class ChatMessage
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>
+/// Egy AI-os email-sablon generálás naplója. Ebből számoljuk a partner napi keretét
+/// (AiOptions.EmailDailyLimit) — a kérés a modell hívása ELŐTT kerül mentésre, így a
+/// sikertelen próbálkozás is fogyaszt (nem lehet újrapróbálgatással megkerülni).
+/// </summary>
+public class AiEmailGeneration
+{
+    public long Id { get; set; }
+
+    public int PartnerId { get; set; }
+    public Partner? Partner { get; set; }
+
+    public int WorkspaceId { get; set; }
+
+    public EmailTemplateType Type { get; set; }
+
+    /// <summary>A partner leírása, ahogy beküldte (rövidítve).</summary>
+    [MaxLength(2000)]
+    public string Prompt { get; set; } = string.Empty;
+
+    /// <summary>A modell érvényes sablont adott-e vissza.</summary>
+    public bool Succeeded { get; set; }
+
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}

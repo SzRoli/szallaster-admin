@@ -170,6 +170,16 @@
             </div>
         </aside>
         <main class="adm-content">
+            @if (foglalas.Services.Impersonation.IsImpersonating(User))
+            {
+                <div class="adm-impersonation">
+                    <span>🛡️ Admin módban vagy: <strong>@User.Identity!.Name</strong> felületét látod és szerkeszted (@User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value).</span>
+                    <form asp-controller="Account" asp-action="StopImpersonation" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-sm btn-light">↩ Vissza az adminhoz</button>
+                    </form>
+                </div>
+            }
             @RenderBody()
         </main>
     </div>

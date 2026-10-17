@@ -40,6 +40,7 @@
         booking = c.Booking == null ? null : new
         {
             id = c.Booking.Id,
+            number = c.Booking.BookingNumber,
             name = $"{c.Booking.LastName} {c.Booking.FirstName}",
             email = c.Booking.Email,
             phone = c.Booking.Phone,
@@ -101,7 +102,7 @@
                                 <td>@b.Apartment?.Name</td>
                                 <td>@b.StartDate.ToString("MM.dd.") – @b.EndDate.ToString("MM.dd.")</td>
                                 <td>
-                                    @b.LastName @b.FirstName<br />
+                                    @b.LastName @b.FirstName <span class="text-muted small">· @b.BookingNumber</span><br />
                                     <a class="small" data-bs-toggle="collapse" href="#guest_@b.Id">részletek ▾</a>
                                 </td>
                                 <td>@b.Adults + @b.Children@(b.FreeChildren > 0 ? $" + {b.FreeChildren}" : "") fő</td>
@@ -175,6 +176,7 @@
         <a class="btn btn-outline-secondary btn-sm"
            asp-action="Index" asp-route-apartmentId="@Model.Selected?.Id" asp-route-year="@next.Year" asp-route-month="@next.Month">@honapok[next.Month] ›</a>
     </div>
+    <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bulkPricingModal">✏️ Tömeges árszerkesztés</button>
 </div>
 
 @* ---- Havi rács ---- *@
@@ -256,7 +258,7 @@
                                     <tr>
                                         <td>@b.StartDate.ToString("MM.dd.") – @b.EndDate.ToString("MM.dd.")</td>
                                         <td>
-                                            @b.LastName @b.FirstName<br />
+                                            @b.LastName @b.FirstName <span class="text-muted small">· @b.BookingNumber</span><br />
                                             <a class="small" data-bs-toggle="collapse" href="#mb_@b.Id">részletek ▾</a>
                                         </td>
                                         <td>
@@ -359,6 +361,123 @@
 @* Antiforgery token a JS-ből épített űrlapokhoz. *@
 <div id="afToken" class="d-none">@Html.AntiForgeryToken()</div>
 
+@* ---- Tömeges árazás popup: egyszerű árszerkesztés (alapból) vagy árszabály-létrehozás ---- *@
+@{
+    var bpPlansJson = System.Text.Json.JsonSerializer.Serialize(
+        (Model.Selected?.Property?.RatePlans ?? new List<RatePlan>())
+            .Where(r => r.ApartmentId == null || r.ApartmentId == Model.Selected!.Id)
+            .OrderBy(r => r.StartDate).ThenBy(r => r.Id)
+            .Select(r => new
+            {
+                id = r.Id, apartmentId = r.ApartmentId, isOverride = r.IsDayOverride,
+                startDate = r.StartDate.ToString("yyyy-MM-dd"), endDate = r.EndDate.ToString("yyyy-MM-dd"),
+                days = (int)r.Days, minNights = r.MinNights, maxNights = r.MaxNights,
+                minLeadDays = r.MinLeadDays, maxLeadDays = r.MaxLeadDays,
+                minOccupancy = r.MinOccupancy, maxOccupancy = r.MaxOccupancy, allowGapFill = r.AllowGapFill,
+                prices = r.OccupancyPrices.OrderBy(x => x.GuestCount)
+                    .Select(x => new { guestCount = x.GuestCount, price = x.Price, gap = x.GapFillSurchargePercent })
+            }));
+    (int Flag, string Label)[] bpDayFlags =
+    {
+        (1, "H"), (2, "K"), (4, "Sze"), (8, "Cs"), (16, "P"), (32, "Szo"), (64, "V"),
+        (128, "Ü−1"), (256, "Ü"), (512, "Ü+1")
+    };
+}
+<div class="modal fade" id="bulkPricingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Tömeges árazás — @Model.Selected?.Name</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            @* Egy űrlap, a "Mit szeretnél?" lenyíló dönti el a mentés célját: tömeges árszerkesztés
+               (napi felülírás a kijelölt napokra — szabály nem változik), új árszabály, vagy egy meglévő
+               árszabály szerkesztése / duplikálása / törlése. A mezők mindháromnál azonosak. *@
+            <form asp-controller="Calendar" asp-action="SaveBulkDayPrices" method="post" id="bulkPricingForm"
+                  data-simple-action="@Url.Action("SaveBulkDayPrices", "Calendar")"
+                  data-rule-action="@Url.Action("SaveBulkPricing", "Calendar")"
+                  data-effective-url="@Url.Action("EffectivePlan", "Calendar", new { apartmentId = Model.Selected?.Id })">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="apartmentId" value="@Model.Selected?.Id" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                <input type="hidden" name="Plan.Days" id="bpDaysHidden" value="1023" />
+                <input type="hidden" name="Plan.Id" id="bpPlanId" value="0" />
+                <div class="modal-body">
+                    <div class="row g-2 mb-1 align-items-end">
+                        <div class="col-md-8">
+                            <label class="form-label small" for="bpSource">Mit szeretnél?</label>
+                            <select id="bpSource" class="form-select"></select>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" id="bpDuplicate" class="btn btn-outline-secondary w-100 d-none" title="Új szabály a kiválasztott másolatából">⧉ Duplikálás</button>
+                        </div>
+                    </div>
+                    <div class="hint text-muted small mb-1" id="bpHint"></div>
+                    <div class="small fw-semibold mb-3" id="bpSourceNote"></div>
+
+                    <div class="mb-3 d-none" id="bpScopeRow">
+                        <label class="form-label small" for="bpScope">Érvényes</label>
+                        <select name="Plan.ApartmentId" id="bpScope" class="form-select">
+                            <option value="@Model.Selected?.Id">Csak erre a szobára (@Model.Selected?.Name)</option>
+                            <option value="">A szálláshely minden szobájára</option>
+                        </select>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small">Kezdő dátum</label>
+                            <input type="date" name="Plan.StartDate" class="form-control" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small">Záró dátum</label>
+                            <input type="date" name="Plan.EndDate" class="form-control" required />
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-3"><label class="form-label small">Min. éjszaka</label><input type="number" min="1" name="Plan.MinNights" value="1" class="form-control" /></div>
+                        <div class="col-md-3"><label class="form-label small">Max. éjszaka</label><input type="number" min="1" name="Plan.MaxNights" class="form-control" placeholder="—" /></div>
+                        <div class="col-md-3"><label class="form-label small">Min. előfoglalás (nap)</label><input type="number" min="0" name="Plan.MinLeadDays" value="0" class="form-control" /></div>
+                        <div class="col-md-3"><label class="form-label small">Max. előfoglalás (nap)</label><input type="number" min="1" name="Plan.MaxLeadDays" class="form-control" placeholder="—" /></div>
+                    </div>
+                    <div class="row mb-3 align-items-end">
+                        <div class="col-md-3"><label class="form-label small">Min. fő</label><input type="number" min="1" value="1" id="bpMinOcc" name="Plan.MinOccupancy" class="form-control" /></div>
+                        <div class="col-md-3"><label class="form-label small">Max. fő</label><input type="number" min="1" value="2" id="bpMaxOcc" name="Plan.MaxOccupancy" class="form-control" /></div>
+                        <div class="col-md-6">
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="Plan.AllowGapFill" value="true" id="bpGapFill" />
+                                <label class="form-check-label" for="bpGapFill">Rövidebb foglalás engedélyezése a két foglalás közé szorult napokra</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6>Mely napokon érvényes ez a szabály?</h6>
+                    <div class="rp-day-toggle mb-1" id="bpDayToggle">
+                        @foreach (var d in bpDayFlags)
+                        {
+                            <label class="rp-day-btn on">
+                                <input type="checkbox" class="bp-day-check" value="@d.Flag" checked />
+                                <span>@d.Label</span>
+                            </label>
+                        }
+                    </div>
+                    <div class="mb-3"><a href="#" id="bpDaysClear" class="small">Összes törlése</a> · <a href="#" id="bpDaysAll" class="small">Mind kijelölése</a></div>
+
+                    <h6>Ár létszám szerint (@Labels.Of(currency) / éj)</h6>
+                    <div class="hint text-muted small mb-2">A megadott ár a teljes éjszakai ár az adott létszámra — nem szorzódik tovább fejenként.</div>
+                    <div id="bpPrices"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" name="clear" value="true" class="btn btn-outline-secondary me-auto" id="bpClear" formnovalidate>Vissza a szabály szerinti árra</button>
+                    <button type="submit" class="btn btn-outline-danger me-auto d-none" id="bpDelete" formnovalidate
+                            formaction="@Url.Action("DeleteRatePlan", "Calendar")">Szabály törlése</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Mégse</button>
+                    <button type="submit" class="btn btn-primary" id="bpSubmit">Árak mentése</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 @section Scripts {
 <script>
 (function () {
@@ -432,6 +551,7 @@
         // --- Foglalás részletei ---
         if (d.booking) {
             body.appendChild(sectionTitle("Foglalás részletei"));
+            if (d.booking.number) body.appendChild(kv("Foglalási azonosító", d.booking.number));
             body.appendChild(kv("Vendég", d.booking.name));
             body.appendChild(kv("Időszak", d.booking.period + " (" + d.booking.nights + " éj)"));
             body.appendChild(kv("Létszám", d.booking.guests));
@@ -520,8 +640,14 @@
                     priceInput,
                     h("button", { type: "submit", class: "btn btn-primary w-100", text: d.ovr ? "Egyedi ár módosítása" : "💰 Egyedi ár beállítása erre a napra" })
                 ]));
+                var bulkBtn = h("button", {
+                    type: "button", class: "btn btn-outline-primary w-100 mb-2",
+                    text: "✏️ Ár és feltételek szerkesztése (létszám szerint)"
+                });
+                bulkBtn.addEventListener("click", function () { closeDrawer(); window.openBulkEditor(d.date); });
+                body.appendChild(bulkBtn);
                 if (d.ovr) {
-                    body.appendChild(actionForm("ClearDayPrice", { date: d.date }, [
+                    body.appendChild(actionForm("SaveBulkDayPrices", { "Plan.StartDate": d.date, "Plan.EndDate": d.date, "Plan.Days": 1023, clear: "true" }, [
                         h("button", { type: "submit", class: "btn btn-outline-secondary w-100", text: "Vissza a szabály szerinti árra" })
                     ]));
                 }
@@ -569,6 +695,299 @@
     document.getElementById("drawerClose").addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
+})();
+</script>
+<script>
+// Tömeges árazás popup: a napi-checkbox állapot egy rejtett bitmaszk-mezőbe gyűlik,
+// a létszám szerinti ártábla a min/max fő szerint épül fel (checkbox + pénzösszeg-mező soronként).
+(function () {
+    var form = document.getElementById("bulkPricingForm");
+    if (!form) return;
+
+    function digits(v) { return String(v || "").replace(/\D/g, ""); }
+    function ft(n) { return Math.round(+n || 0).toLocaleString("hu-HU") + " Ft"; }
+
+    var daysHidden = document.getElementById("bpDaysHidden");
+    function recomputeDays() {
+        var sum = 0;
+        form.querySelectorAll(".bp-day-check:checked").forEach(function (c) { sum |= +c.value; });
+        daysHidden.value = sum;
+    }
+    form.querySelectorAll(".bp-day-check").forEach(function (chk) {
+        chk.addEventListener("change", function () {
+            chk.closest(".rp-day-btn").classList.toggle("on", chk.checked);
+            recomputeDays();
+        });
+    });
+    document.getElementById("bpDaysClear").onclick = function (e) {
+        e.preventDefault();
+        form.querySelectorAll(".bp-day-check").forEach(function (c) { c.checked = false; c.closest(".rp-day-btn").classList.remove("on"); });
+        recomputeDays();
+    };
+    document.getElementById("bpDaysAll").onclick = function (e) {
+        e.preventDefault();
+        form.querySelectorAll(".bp-day-check").forEach(function (c) { c.checked = true; c.closest(".rp-day-btn").classList.add("on"); });
+        recomputeDays();
+    };
+
+    var pricesBox = document.getElementById("bpPrices");
+    var minOcc = document.getElementById("bpMinOcc");
+    var maxOcc = document.getElementById("bpMaxOcc");
+    var gapFillChk = document.getElementById("bpGapFill");
+
+    function refreshHints() {
+        pricesBox.querySelectorAll("tbody tr").forEach(function (tr) {
+            var g = +tr.dataset.guest;
+            var priceEl = tr.querySelector(".bp-price-value");
+            var hintEl = tr.querySelector(".bp-hint");
+            var total = +digits(priceEl.value);
+            hintEl.textContent = total ? "≈ " + ft(total / g) + "/fő/éj" : "";
+            var pctEl = tr.querySelector(".bp-gapfill-pct");
+            var gapHintEl = tr.querySelector(".bp-gapfill-hint");
+            if (pctEl && gapHintEl) {
+                var pct = +pctEl.value || 0;
+                gapHintEl.textContent = total && pct > 0 ? "→ " + ft(total * (1 + pct / 100)) + " rövidebb foglalásnál" : "";
+            }
+        });
+    }
+
+    function renderPrices() {
+        var min = Math.max(1, parseInt(minOcc.value, 10) || 1);
+        var max = Math.max(min, parseInt(maxOcc.value, 10) || min);
+        var gap = gapFillChk.checked;
+        pricesBox.innerHTML = "";
+        var table = document.createElement("table");
+        table.className = "table table-sm rp-price-table";
+        table.innerHTML = "<thead><tr><th></th><th>Létszám</th><th>Ár / éj</th>" + (gap ? "<th>Felár rövidebb foglalásnál</th>" : "") + "</tr></thead><tbody></tbody>";
+        var tbody = table.querySelector("tbody");
+        var idx = 0;
+        for (var g = min; g <= max; g++) {
+            var tr = document.createElement("tr");
+            tr.dataset.guest = g;
+            tr.innerHTML =
+                "<td><input type=\"checkbox\" class=\"form-check-input bp-price-check\" checked></td>" +
+                "<td>" + g + " fő</td>" +
+                "<td>" +
+                    "<input type=\"hidden\" name=\"Plan.Prices.Index\" value=\"" + idx + "\" class=\"bp-price-index\">" +
+                    "<input type=\"hidden\" name=\"Plan.Prices[" + idx + "].GuestCount\" value=\"" + g + "\" class=\"bp-price-guest\">" +
+                    "<div class=\"input-group input-group-sm\">" +
+                        "<input type=\"text\" inputmode=\"numeric\" class=\"form-control money-input bp-price-value\" name=\"Plan.Prices[" + idx + "].Price\">" +
+                        "<span class=\"input-group-text\">Ft</span>" +
+                    "</div>" +
+                    "<div class=\"small text-muted bp-hint\"></div>" +
+                "</td>" +
+                (gap ? (
+                    "<td>" +
+                        "<div class=\"input-group input-group-sm\">" +
+                            "<input type=\"number\" min=\"0\" max=\"500\" step=\"0.1\" class=\"form-control bp-gapfill-pct\" name=\"Plan.Prices[" + idx + "].GapFillSurchargePercent\" placeholder=\"0\">" +
+                            "<span class=\"input-group-text\">%</span>" +
+                        "</div>" +
+                        "<div class=\"small text-muted bp-gapfill-hint\"></div>" +
+                    "</td>"
+                ) : "");
+            tbody.appendChild(tr);
+            idx++;
+        }
+        pricesBox.appendChild(table);
+        pricesBox.querySelectorAll(".bp-price-check").forEach(function (chk) {
+            chk.addEventListener("change", function () {
+                var tr = chk.closest("tr");
+                tr.querySelectorAll("input[type=hidden], .bp-price-value, .bp-gapfill-pct").forEach(function (el) { el.disabled = !chk.checked; });
+                if (!chk.checked) tr.querySelectorAll(".bp-price-value, .bp-gapfill-pct").forEach(function (el) { el.value = ""; });
+            });
+        });
+        pricesBox.querySelectorAll(".bp-price-value, .bp-gapfill-pct").forEach(function (el) {
+            el.addEventListener("input", refreshHints);
+        });
+    }
+    minOcc.addEventListener("input", renderPrices);
+    maxOcc.addEventListener("input", renderPrices);
+    gapFillChk.addEventListener("change", renderPrices);
+    renderPrices();
+    recomputeDays();
+    form.bp = { renderPrices: renderPrices, recomputeDays: recomputeDays, refreshHints: refreshHints };
+})();
+</script>
+<script>
+// Tömeges árazás popup. A "Mit szeretnél?" lenyíló:
+//  - Tömeges árszerkesztés (alap): a kezdő napon érvényes beállítással töltődik ki, mentéskor a
+//    kijelölt napok felülíródnak — maga a szabály nem változik;
+//  - Új árszabály létrehozása: új szabály a varázsló táblázatába;
+//  - egy meglévő árszabály: magát a szabályt szerkeszti (duplikálható, törölhető).
+(function () {
+    var form = document.getElementById("bulkPricingForm");
+    if (!form) return;
+    var PLANS = @Html.Raw(bpPlansJson);
+    var APARTMENT_ID = @(Model.Selected?.Id ?? 0);
+    var DAY_LABELS = [[1, "H"], [2, "K"], [4, "Sze"], [8, "Cs"], [16, "P"], [32, "Szo"], [64, "V"], [128, "Ü−1"], [256, "Ü"], [512, "Ü+1"]];
+    var HINTS = {
+        bulk: "A kijelölt napok árát és foglalási feltételeit átírja — a szabály nem változik. Az űrlap a kezdő napon érvényes beállítással töltődik ki; ugyanazt a napot újra szerkesztve felülíródik, és a „Vissza a szabály szerinti árra” gombbal visszaállítható.",
+        "new": "Új árszabályt hoz létre — a varázsló Árak lépésén is megjelenik.",
+        edit: "A kiválasztott árszabályt szerkeszted — a módosítás a szabály teljes időszakára érvényes, és a varázsló Árak lépésén is látszik."
+    };
+    var modalEl = document.getElementById("bulkPricingModal");
+    var clearBtn = document.getElementById("bpClear");
+    var deleteBtn = document.getElementById("bpDelete");
+    var submitBtn = document.getElementById("bpSubmit");
+    var source = document.getElementById("bpSource");
+    var note = document.getElementById("bpSourceNote");
+    var dupBtn = document.getElementById("bpDuplicate");
+    var planId = document.getElementById("bpPlanId");
+    var scope = document.getElementById("bpScope");
+    var startInput = form.querySelector("[name='Plan.StartDate']");
+    var endInput = form.querySelector("[name='Plan.EndDate']");
+    var dirty = false; // kézzel módosított-e — akkor a dátumváltás nem írja felül
+
+    var huDate = function (iso) { return iso ? iso.replace(/-/g, ".") + "." : ""; };
+    var byId = function (id) { return PLANS.filter(function (p) { return p.id === id; })[0]; };
+    var mode = function () { return source.value === "bulk" || source.value === "new" ? source.value : "edit"; };
+    function daysLabel(days) {
+        if ((days & 1023) === 1023) return "minden nap";
+        return DAY_LABELS.filter(function (d) { return days & d[0]; }).map(function (d) { return d[1]; }).join(", ");
+    }
+    function planLabel(p) {
+        var min = p.prices.length ? Math.min.apply(null, p.prices.map(function (x) { return x.price; })) : null;
+        return huDate(p.startDate) + " – " + huDate(p.endDate) + " · " + daysLabel(p.days) + " · " +
+            p.minOccupancy + "–" + p.maxOccupancy + " fő" +
+            (min != null ? " · " + Math.round(min).toLocaleString("hu-HU") + " Ft-tól" : "") +
+            (p.apartmentId == null ? " · minden szoba" : "");
+    }
+
+    function setVal(name, v) { form.querySelector("[name='Plan." + name + "']").value = v == null ? "" : v; }
+
+    // Az űrlap kitöltése egy szabály (vagy napi felülírás) beállításaival.
+    function fill(p, withDates) {
+        if (withDates) { startInput.value = p.startDate; endInput.value = p.endDate; }
+        setVal("MinNights", p.minNights); setVal("MaxNights", p.maxNights);
+        setVal("MinLeadDays", p.minLeadDays); setVal("MaxLeadDays", p.maxLeadDays);
+        setVal("MinOccupancy", p.minOccupancy); setVal("MaxOccupancy", p.maxOccupancy);
+        document.getElementById("bpGapFill").checked = !!p.allowGapFill;
+        form.querySelectorAll(".bp-day-check").forEach(function (c) {
+            c.checked = (p.days & +c.value) !== 0;
+            c.closest(".rp-day-btn").classList.toggle("on", c.checked);
+        });
+        scope.value = p.apartmentId == null ? "" : String(p.apartmentId);
+        form.bp.recomputeDays();
+        form.bp.renderPrices();
+        p.prices.forEach(function (x) {
+            var tr = form.querySelector("#bpPrices tr[data-guest='" + x.guestCount + "']");
+            if (!tr) return;
+            tr.querySelector(".bp-price-value").value = Math.round(x.price).toLocaleString("hu-HU");
+            var pct = tr.querySelector(".bp-gapfill-pct");
+            if (pct && x.gap) pct.value = x.gap;
+        });
+        form.bp.refreshHints();
+        dirty = false;
+    }
+
+    // Üres (alapértelmezett) űrlap — a dátumok maradnak.
+    function blank() {
+        fill({ days: 1023, minNights: 1, maxNights: null, minLeadDays: 0, maxLeadDays: null,
+               minOccupancy: 1, maxOccupancy: 2, allowGapFill: false, apartmentId: APARTMENT_ID, prices: [] }, false);
+    }
+
+    function buildSource() {
+        source.innerHTML = "";
+        source.appendChild(new Option("💰 Tömeges árszerkesztés", "bulk"));
+        source.appendChild(new Option("➕ Új árszabály létrehozása", "new"));
+        var rules = PLANS.filter(function (p) { return !p.isOverride; });
+        if (rules.length) {
+            var group = document.createElement("optgroup");
+            group.label = "Meglévő árszabály szerkesztése";
+            rules.forEach(function (p) { group.appendChild(new Option(planLabel(p), String(p.id))); });
+            source.appendChild(group);
+        }
+        source.value = "bulk";
+    }
+
+    // A mód szerinti cél, szövegek és gombok.
+    function applyMode() {
+        var m = mode();
+        form.action = m === "bulk" ? form.dataset.simpleAction : form.dataset.ruleAction;
+        document.getElementById("bpHint").textContent = HINTS[m];
+        document.getElementById("bpScopeRow").classList.toggle("d-none", m === "bulk");
+        clearBtn.classList.toggle("d-none", m !== "bulk");
+        deleteBtn.classList.toggle("d-none", m !== "edit");
+        dupBtn.classList.toggle("d-none", m !== "edit");
+        submitBtn.textContent = m === "bulk" ? "Árak mentése" : (m === "edit" ? "Szabály mentése" : "Szabály létrehozása");
+    }
+
+    // A kezdő napon érvényes beállítás betöltése (napi felülírás vagy szabály) — csak tömeges
+    // árszerkesztésnél, és csak ha még nincs kézzel átírva az űrlap.
+    function loadEffective(force) {
+        if (mode() !== "bulk" || !startInput.value || (dirty && !force)) return;
+        fetch(form.dataset.effectiveUrl + "&date=" + startInput.value, { credentials: "same-origin" })
+            .then(function (r) { return r.ok ? r.json() : { id: null }; })
+            .then(function (j) {
+                if (mode() !== "bulk") return;
+                var p = j.id != null ? byId(j.id) : null;
+                if (p) {
+                    fill(p, false);
+                    note.textContent = "Kitöltve a(z) " + huDate(startInput.value) + " napon érvényes " +
+                        (p.isOverride ? "(korábban tömegesen szerkesztett) beállítással." : "árszabállyal (" + planLabel(p) + ").");
+                } else {
+                    note.textContent = "A(z) " + huDate(startInput.value) + " napra nincs érvényes árszabály — töltsd ki az űrlapot.";
+                }
+            })
+            .catch(function () { note.textContent = ""; });
+    }
+
+    source.addEventListener("change", function () {
+        note.textContent = "";
+        var m = mode();
+        if (m === "bulk") { planId.value = 0; applyMode(); loadEffective(true); return; }
+        if (m === "new") { planId.value = 0; blank(); }
+        else { planId.value = source.value; fill(byId(+source.value), true); }
+        applyMode();
+    });
+
+    dupBtn.addEventListener("click", function () {
+        planId.value = 0;
+        source.value = "new";
+        applyMode();
+        note.textContent = "Másolat — mentéskor új árszabály jön létre, az eredeti nem változik. Állítsd be az új időszakot.";
+        startInput.focus();
+    });
+
+    deleteBtn.addEventListener("click", function (e) {
+        if (!confirm("Biztosan törlöd ezt az árszabályt? A varázsló Árak lépéséről is törlődik.")) e.preventDefault();
+    });
+
+    // A visszaállításhoz csak az időszak és a napok kellenek, de azok igen.
+    clearBtn.addEventListener("click", function (e) {
+        var missing = Array.prototype.find.call(form.querySelectorAll("input[type=date]"), function (i) { return !i.value; });
+        if (missing) { e.preventDefault(); missing.reportValidity(); }
+    });
+
+    startInput.addEventListener("change", function () {
+        if (mode() === "bulk" && !endInput.value) endInput.value = startInput.value;
+        loadEffective(false);
+    });
+    form.addEventListener("input", function (e) {
+        if (e.target !== startInput && e.target !== endInput && e.target !== source) dirty = true;
+    });
+
+    // Minden megnyitáskor tömeges árszerkesztéssel indul.
+    function reset(iso) {
+        buildSource();
+        planId.value = 0;
+        note.textContent = "";
+        if (iso) { startInput.value = iso; endInput.value = iso; }
+        dirty = false;
+        applyMode();
+        loadEffective(true);
+    }
+    modalEl.addEventListener("show.bs.modal", function () {
+        reset(modalEl.dataset.openDate || null);
+        modalEl.dataset.openDate = "";
+    });
+
+    // Megnyitás egy konkrét napra (a nap részleteiből).
+    window.openBulkEditor = function (iso) {
+        modalEl.dataset.openDate = iso;
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+    reset(null);
 })();
 </script>
 }

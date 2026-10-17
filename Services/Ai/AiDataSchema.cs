@@ -16,7 +16,7 @@ public static class AiDataSchema
     public static readonly IReadOnlySet<string> AllowedViews = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         "vWorkspaces", "vProperties", "vApartments", "vBookings", "vCalendarBlocks", "vDayPrices",
-        "vReviews", "vReviewScores", "vHostUnits", "vPages", "vGuestVisits", "vRatePlans",
+        "vReviews", "vReviewScores", "vHostUnits", "vPages", "vGuestVisits", "vRatePlans", "vRatePlanPrices",
         "vPriceRules", "vPriceRuleItems", "vAvailabilityRules", "vRoomOffers", "vTouristTaxes",
         "vSubscriptions"
     };
@@ -125,12 +125,16 @@ public static class AiDataSchema
             WHERE v.TargetPartnerId = @pid
         ),
         vRatePlans AS (
-            SELECT rp.Id, rp.PropertyId, rp.ApartmentId, rp.Name, rp.SeasonLabel, rp.AllYear,
-                   rp.MonthFrom, rp.MonthTo, rp.MinNights, rp.MaxNights, rp.MinLeadDays, rp.MaxLeadDays,
-                   rp.IsActive, rp.WeekdayPrice, rp.FridayPrice, rp.SaturdayPrice, rp.SundayPrice,
-                   rp.HolidayPrice, rp.CreatedAtUtc
+            SELECT rp.Id, rp.PropertyId, rp.ApartmentId, rp.StartDate, rp.EndDate, rp.Days,
+                   rp.MinNights, rp.MaxNights, rp.MinLeadDays, rp.MaxLeadDays,
+                   rp.MinOccupancy, rp.MaxOccupancy, rp.CreatedAtUtc
             FROM RatePlans rp
             JOIN vProperties p ON p.Id = rp.PropertyId
+        ),
+        vRatePlanPrices AS (
+            SELECT o.Id, o.RatePlanId, o.GuestCount, o.Price
+            FROM RatePlanOccupancyPrices o
+            JOIN vRatePlans rp ON rp.Id = o.RatePlanId
         ),
         vPriceRules AS (
             SELECT r.Id, r.WorkspaceId, r.Name, r.CreatedAtUtc
@@ -237,9 +241,16 @@ public static class AiDataSchema
           Ha nem egyértelmű, add vissza a Path szerinti bontást, és magyarázd el, mit takar.
           Egyedi látogató = COUNT(DISTINCT VisitorId), megnyitás = COUNT(*).
 
-        vRatePlans(Id, PropertyId, ApartmentId, Name, SeasonLabel, AllYear, MonthFrom, MonthTo,
-          MinNights, MaxNights, MinLeadDays, MaxLeadDays, IsActive, WeekdayPrice, FridayPrice,
-          SaturdayPrice, SundayPrice, HolidayPrice, CreatedAtUtc) — szálláshely árszabályai.
+        vRatePlans(Id, PropertyId, ApartmentId, StartDate, EndDate, Days, MinNights, MaxNights,
+          MinLeadDays, MaxLeadDays, MinOccupancy, MaxOccupancy, CreatedAtUtc) — szálláshely
+          árszabályai: StartDate–EndDate a szabály konkrét (nem ismétlődő) érvényességi
+          tartománya. Days bitmaszk (melyik napokra vonatkozik): Hétfő=1, Kedd=2, Szerda=4,
+          Csütörtök=8, Péntek=16, Szombat=32, Vasárnap=64, Ünnep előtti nap=128, Ünnepnap=256,
+          Ünnep utáni nap=512 (pl. Days & 1 <> 0 → hétfőre is vonatkozik). A tényleges éjszakai
+          árat a MinOccupancy–MaxOccupancy létszám-tartományhoz tartozó vRatePlanPrices sorok adják.
+
+        vRatePlanPrices(Id, RatePlanId, GuestCount, Price) — egy árszabály adott létszámhoz
+          (GuestCount, felnőtt+gyerek összesen) tartozó teljes éjszakai ára.
 
         vPriceRules(Id, WorkspaceId, Name, CreatedAtUtc)
         vPriceRuleItems(Id, PriceRuleId, MonthFrom, MonthTo, FixedPrice, WeekdayPrice, WeekendPrice,

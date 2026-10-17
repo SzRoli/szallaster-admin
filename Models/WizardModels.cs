@@ -117,6 +117,16 @@ public class WizardAmenitiesDto
 {
     public int Id { get; set; }
     public List<int> PropertyAmenityIds { get; set; } = new();
+
+    /// <summary>Az elektromos autótöltés díja / kWh (csak bejelölt töltés-szolgáltatás mellett).</summary>
+    public decimal? EvChargingPricePerKwh { get; set; }
+}
+
+/// <summary>A szálláshely címkéinek teljes listája (a Szálláshelyek oldal címke-szerkesztőjéből).</summary>
+public class PropertyTagsDto
+{
+    public int Id { get; set; }
+    public List<PropertyTag> Tags { get; set; } = new();
 }
 
 public class WizardConditionsEntryDto
@@ -131,9 +141,9 @@ public class WizardConditionsDto
     public List<WizardConditionsEntryDto> Entries { get; set; } = new();
     public string? HouseRules { get; set; }
 
-    /// <summary>Feltétel-felárak: BookingConditions flag → Ft/fő/éj (szálláshely-szinten).
-    /// Ár nélküli feltétel minden kombóban ingyen benne van.</summary>
-    public Dictionary<int, decimal> Prices { get; set; } = new();
+    /// <summary>Feltétel-felárak: BookingConditions flag → a szállásár %-a vagy Ft/fő/éj
+    /// (szálláshely-szinten). Ár nélküli feltétel minden kombóban ingyen benne van.</summary>
+    public Dictionary<int, ConditionPrice> Prices { get; set; } = new();
 }
 
 public class WizardTimesDto
@@ -163,28 +173,41 @@ public class WizardCleaningDto
     public string? CleanerEmail { get; set; }
 }
 
+public class WizardRatePlanPriceDto
+{
+    public int GuestCount { get; set; }
+    public decimal Price { get; set; }
+
+    /// <summary>Felár % a "rövidebb foglalás engedélyezése" kivétellel foglalt éjszakákra — csak
+    /// akkor értelmezett, ha a szabályon az AllowGapFill be van kapcsolva.</summary>
+    public decimal? GapFillSurchargePercent { get; set; }
+}
+
+/// <summary>
+/// Egy árszabály (RatePlan) szerkesztő-DTO-ja — a varázsló Árak lépésének popupja és a
+/// naptár "Tömeges árazás" gombja is ugyanezt tölti ki (előbbi JSON-nel, utóbbi form-binddal).
+/// </summary>
 public class WizardRatePlanDto
 {
     public int Id { get; set; }
     public int? ApartmentId { get; set; }
-    public string Name { get; set; } = string.Empty;
-    public string? SeasonLabel { get; set; }
-    public bool AllYear { get; set; } = true;
-    public int MonthFrom { get; set; } = 1;
-    public int MonthTo { get; set; } = 12;
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+
+    /// <summary>RuleDays bitmaszk — mely napokra (és ünnep ±1 napra) vonatkozik a szabály.</summary>
+    public int Days { get; set; }
+
     public int MinNights { get; set; } = 1;
     public bool AllowGapFill { get; set; }
     public int? MaxNights { get; set; }
     public int MinLeadDays { get; set; }
     public int? MaxLeadDays { get; set; }
-    public bool IsActive { get; set; } = true;
-    public decimal WeekdayPrice { get; set; }
-    public decimal? FridayPrice { get; set; }
-    public decimal? SaturdayPrice { get; set; }
-    public decimal? SundayPrice { get; set; }
-    public decimal? HolidayPrice { get; set; }
-    public decimal? PreHolidayPrice { get; set; }
-    public decimal? PostHolidayPrice { get; set; }
+
+    public int MinOccupancy { get; set; } = 1;
+    public int MaxOccupancy { get; set; } = 1;
+
+    /// <summary>A MinOccupancy–MaxOccupancy létszámokhoz tartozó teljes éjszakai árak.</summary>
+    public List<WizardRatePlanPriceDto> Prices { get; set; } = new();
 }
 
 public class WizardTouristTaxDto

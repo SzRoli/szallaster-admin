@@ -39,6 +39,12 @@ public class Booking
 {
     public int Id { get; set; }
 
+    /// <summary>6 jegyű, csak számjegyekből álló egyedi foglalási azonosító (pl. 482913) —
+    /// a vendég és a szállásadó ezzel hivatkozik a foglalásra. Mentéskor az AppDbContext
+    /// osztja ki automatikusan (lásd BookingNumbers).</summary>
+    [MaxLength(6)]
+    public string? BookingNumber { get; set; }
+
     public int WorkspaceId { get; set; }
     public Workspace? Workspace { get; set; }
 

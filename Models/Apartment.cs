@@ -388,6 +388,15 @@ public class Amenity
     public AmenityScope Scope { get; set; } = AmenityScope.Property;
 
     public int SortOrder { get; set; }
+
+    /// <summary>Az elektromos autótöltés katalógus-tétele — mellé a szálláshelyen díj
+    /// (<see cref="Property.EvChargingPricePerKwh"/>) adható meg.</summary>
+    public const string EvChargingName = "Elektromos autótöltési lehetőség";
+
+    /// <summary>A tétel korábbi neve (a DataUpgrade erről nevezi át).</summary>
+    public const string LegacyEvChargingName = "Elektromos jármű töltőpont";
+
+    public bool IsEvCharging => Name == EvChargingName;
 }
 
 /// <summary>Kapcsolótábla: melyik apartmanban melyik szolgáltatás érhető el.</summary>

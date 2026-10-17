@@ -108,8 +108,45 @@ public class PropertyPageSettings
     /// <summary>A foglalási összesítő szövegszíne. Alap: fehér.</summary>
     public string? SummaryTextColor { get; set; }
 
-    /// <summary>A „Foglalás véglegesítése” gomb színe. Alap: a téma kiemelő színe.</summary>
+    /// <summary>A „Foglalás véglegesítése” gomb háttérszíne. Alap: a téma kiemelő színe.</summary>
     public string? ButtonColor { get; set; }
+
+    /// <summary>A „Foglalás véglegesítése” gomb szövegszíne. Alap: fehér.</summary>
+    public string? ButtonTextColor { get; set; }
+
+    // --- Címsor és szövegek ---
+    /// <summary>A szállás címének (fő címsor) színe. Alap: a téma címsor-színe.</summary>
+    public string? TitleColor { get; set; }
+
+    /// <summary>Linkek színe (morzsa, „még N fotó”, stb.). Alap: a téma kiemelő színe.</summary>
+    public string? LinkColor { get; set; }
+
+    // --- Szoba-lista ---
+    /// <summary>A szoba nevének színe a szoba-listában. Alap: a téma címsor-színe.</summary>
+    public string? RoomNameColor { get; set; }
+
+    /// <summary>Az ár színe a szoba-listában. Alap: a téma elsődleges színe.</summary>
+    public string? PriceColor { get; set; }
+
+    /// <summary>A „Szoba kiválasztása” gomb háttérszíne. Alap: a téma elsődleges színe.</summary>
+    public string? SelectRoomButtonColor { get; set; }
+
+    /// <summary>A „Szoba kiválasztása” gomb szövegszíne. Alap: fehér.</summary>
+    public string? SelectRoomButtonTextColor { get; set; }
+
+    // --- Véglegesítés (popup) ---
+    /// <summary>A foglalás véglegesítésekor felugró ablak háttere. Alap: fehér.</summary>
+    public string? FinalizeModalBgColor { get; set; }
+
+    /// <summary>A foglalás véglegesítésekor felugró ablak szövegének színe. Alap: a téma szövegszíne.</summary>
+    public string? FinalizeModalTextColor { get; set; }
+
+    // --- „A szállás alapadatai” (gyors adatsáv) ---
+    /// <summary>A gyors adatsáv (ár ettől / be- és kijelentkezés / szobák / típus) hátterének színe.</summary>
+    public string? QuickFactsBgColor { get; set; }
+
+    /// <summary>A gyors adatsáv szövegének színe.</summary>
+    public string? QuickFactsTextColor { get; set; }
 
     // --- Blokkok ki/be ---
     public bool ShowBreadcrumb { get; set; } = true;

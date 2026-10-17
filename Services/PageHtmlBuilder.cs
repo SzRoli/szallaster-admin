@@ -124,6 +124,17 @@ public class PageHtmlBuilder
         Var("summary-bg", pp.SummaryBgColor ?? t.Primary);
         Var("summary-fg", pp.SummaryTextColor);
         Var("button", pp.ButtonColor ?? t.Accent);
+        Var("button-fg", pp.ButtonTextColor);
+        Var("title", pp.TitleColor ?? t.Heading);
+        Var("link", pp.LinkColor ?? t.Accent);
+        Var("room-name", pp.RoomNameColor ?? t.Heading);
+        Var("price", pp.PriceColor ?? t.Primary);
+        Var("select-btn", pp.SelectRoomButtonColor ?? t.Primary);
+        Var("select-btn-fg", pp.SelectRoomButtonTextColor);
+        Var("modal-bg", pp.FinalizeModalBgColor);
+        Var("modal-fg", pp.FinalizeModalTextColor ?? t.Text);
+        Var("facts-bg", pp.QuickFactsBgColor);
+        Var("facts-fg", pp.QuickFactsTextColor);
         sb.Append($"--pp-gallery-row-cfg:{Math.Clamp(pp.GalleryRowHeight, 90, 420)}px;");
         sb.Append('}');
         return sb.ToString();
@@ -192,8 +203,11 @@ public class PageHtmlBuilder
         .fg-gal-h{text-align:center;font-size:clamp(27px,5.6vw,50px);margin:0 0 18px}
         .fg-gal-intro{text-align:center;max-width:680px;margin:0 auto 40px;font-weight:300;font-size:clamp(15px,3.6vw,16px);line-height:1.75;color:var(--pub-accent)}
         .fg-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:18px}
-        .fg-gal-item{height:280px;overflow:hidden;border-radius:var(--pub-radius);background:var(--pub-bg-alt)}
+        .fg-gal-item{position:relative;height:280px;overflow:hidden;border-radius:var(--pub-radius);background:var(--pub-bg-alt)}
         .fg-gal-item img{display:block;width:100%;height:100%;object-fit:cover}
+        .fg-gal-cap{position:absolute;right:10px;bottom:10px;max-width:calc(100% - 20px);background:rgba(0,0,0,.58);color:#fff;font-size:13px;line-height:1.35;padding:5px 11px;border-radius:calc(var(--pub-radius) / 2 + 4px);pointer-events:none;overflow-wrap:anywhere}
+        .fg-gal-group + .fg-gal-group,.fg-gal + .fg-gal-group{margin-top:48px}
+        .fg-gal-group-h{font-size:clamp(21px,4.4vw,32px);margin:0 0 18px}
 
         /* Kiemelt sáv */
         .fg-band{background:var(--pub-primary);color:#fff;padding:70px 32px;text-align:center}
@@ -242,6 +256,8 @@ public class PageHtmlBuilder
           .fg-gal{gap:12px}
           .fg-gal-item{height:auto;min-height:150px}
           .fg-gal-item img{height:auto;aspect-ratio:4/3}
+          .fg-gal-cap{font-size:12px;right:8px;bottom:8px}
+          .fg-gal + .fg-gal-group,.fg-gal-group + .fg-gal-group{margin-top:32px}
           .fg-band{padding:48px 18px}
           .fg-ft{padding:36px 18px}
           .fg-ft-in{flex-direction:column;text-align:center;gap:16px}
@@ -355,17 +371,40 @@ public class PageHtmlBuilder
             sb.Append($"<h2 class=\"fg-h2 fg-gal-h\" {Anim(s)}>{H(d.Str("heading"))}</h2>");
         if (!string.IsNullOrWhiteSpace(d.Str("intro")))
             sb.Append($"<p class=\"fg-gal-intro\" {Anim(s)}>{H(d.Str("intro"))}</p>");
+        // Csoport nélküli képek (régi galériáknál csak ezek vannak), utána a csoportok
+        // (pl. „X hotel”, „Y hotel”) a saját címükkel és képeikkel — egy galérián belül.
+        var images = d.List("images").ToList();
+        var groups = d.List("groups").ToList();
+        if (images.Count > 0 || groups.Count == 0)
+            AppendGalleryGrid(sb, s, images);
+        foreach (var grp in groups)
+        {
+            sb.Append("<div class=\"fg-gal-group\">");
+            if (!string.IsNullOrWhiteSpace(grp.Str("title")))
+                sb.Append($"<h3 class=\"fg-h2 fg-gal-group-h\" {Anim(s)}>{H(grp.Str("title"))}</h3>");
+            AppendGalleryGrid(sb, s, grp.List("images"));
+            sb.Append("</div>");
+        }
+        sb.Append("</div></section>");
+        return sb.ToString();
+    }
+
+    /// <summary>Egy képrács; a kép felirata (caption) a kép jobb alsó sarkában jelenik meg.</summary>
+    private void AppendGalleryGrid(StringBuilder sb, Section s, IEnumerable<Data> images)
+    {
         sb.Append("<div class=\"fg-gal\">");
-        foreach (var g in d.List("images"))
+        foreach (var g in images)
         {
             var url = g.Str("url");
+            var caption = g.Str("caption");
+            var cap = string.IsNullOrWhiteSpace(caption) ? "" : $"<span class=\"fg-gal-cap\">{H(caption)}</span>";
+            // Az <img> marad az első gyerek: a data-zoom hover-effekt a firstElementChild-ot nagyítja.
             if (string.IsNullOrEmpty(url))
-                sb.Append($"<div class=\"fg-gal-item\" {Anim(s)}></div>");
+                sb.Append($"<div class=\"fg-gal-item\" {Anim(s)}>{cap}</div>");
             else
-                sb.Append($"<div class=\"fg-gal-item\" {Anim(s)} data-zoom><img src=\"{H(Url(url))}\" alt=\"\"></div>");
+                sb.Append($"<div class=\"fg-gal-item\" {Anim(s)} data-zoom><img src=\"{H(Url(url))}\" alt=\"{H(caption)}\">{cap}</div>");
         }
-        sb.Append("</div></div></section>");
-        return sb.ToString();
+        sb.Append("</div>");
     }
 
     private string BuildBand(Section s, Data d, Theme t)
@@ -484,17 +523,33 @@ public class PageHtmlBuilder
     // CSS érték kontextusba (url, font név) — idézőjel/zárójel kitörés ellen.
     private static string Css(string? s) => (s ?? string.Empty).Replace("'", "").Replace("\"", "").Replace(";", "").Replace(")", "").Replace("<", "");
 
-    private Theme ResolveTheme(ThemeSettings ts)
+    /// <summary>A téma tényleges színei (paletta + egyedi felülírások) — ugyanaz, amit a
+    /// partner oldala használ. Az AI-os email-sablon tervező is ezt kapja meg.</summary>
+    public static ThemeColors ResolveColors(ThemeSettings ts)
     {
         var pal = Palettes.TryGetValue(ts.Palette ?? "forest", out var p) ? p : Palettes["forest"];
+        return new ThemeColors(
+            Primary: Empty(ts.PrimaryColor) ? pal[0] : ts.PrimaryColor!,
+            Accent:  Empty(ts.AccentColor)  ? pal[1] : ts.AccentColor!,
+            Heading: Empty(ts.HeadingColor) ? pal[2] : ts.HeadingColor!,
+            Text:    Empty(ts.TextColor)    ? pal[3] : ts.TextColor!,
+            Bg:      Empty(ts.BgColor)      ? pal[4] : ts.BgColor!,
+            BgAlt:   pal[5]);
+    }
+
+    public sealed record ThemeColors(string Primary, string Accent, string Heading, string Text, string Bg, string BgAlt);
+
+    private Theme ResolveTheme(ThemeSettings ts)
+    {
+        var c = ResolveColors(ts);
         return new Theme
         {
-            Primary  = Empty(ts.PrimaryColor) ? pal[0] : ts.PrimaryColor!,
-            Accent   = Empty(ts.AccentColor)  ? pal[1] : ts.AccentColor!,
-            Heading  = Empty(ts.HeadingColor) ? pal[2] : ts.HeadingColor!,
-            Text     = Empty(ts.TextColor)    ? pal[3] : ts.TextColor!,
-            Bg       = Empty(ts.BgColor)      ? pal[4] : ts.BgColor!,
-            BgAlt    = pal[5],
+            Primary  = c.Primary,
+            Accent   = c.Accent,
+            Heading  = c.Heading,
+            Text     = c.Text,
+            Bg       = c.Bg,
+            BgAlt    = c.BgAlt,
             HeadFont = string.IsNullOrWhiteSpace(ts.HeadingFont) ? "Cormorant Garamond" : ts.HeadingFont,
             BodyFont = string.IsNullOrWhiteSpace(ts.BodyFont) ? "Jost" : ts.BodyFont,
             Radius   = Math.Clamp(ts.CornerRadius, 0, 40) + "px",

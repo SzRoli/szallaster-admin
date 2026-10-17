@@ -19,7 +19,11 @@
     // design-nál a szerver úgyis kitölti, ez csak biztonsági háló.
     var PROPERTY_PAGE_DEFAULTS = {
         surfaceColor: "", successColor: "", warningColor: "",
-        summaryBgColor: "", summaryTextColor: "", buttonColor: "",
+        summaryBgColor: "", summaryTextColor: "", buttonColor: "", buttonTextColor: "",
+        titleColor: "", linkColor: "",
+        roomNameColor: "", priceColor: "", selectRoomButtonColor: "", selectRoomButtonTextColor: "",
+        finalizeModalBgColor: "", finalizeModalTextColor: "",
+        quickFactsBgColor: "", quickFactsTextColor: "",
         showBreadcrumb: true, showRating: true, showShareButton: true, showGallery: true,
         showQuickFacts: true, showDescription: true, showAmenities: true, showPolicies: true,
         showReviews: true, showContact: true, showMap: true, stickySummary: true,
@@ -51,6 +55,12 @@
     var HEAD_FONTS = ["Cormorant Garamond", "Playfair Display", "EB Garamond", "Marcellus"];
     var BODY_FONTS = ["Jost", "Poppins", "Mulish"];
     var ANIMS = [["up", "Felúszás"], ["scale", "Nagyítás"], ["left", "Balról"], ["right", "Jobbról"], ["none", "Nincs"]];
+
+    // Egy galéria-kép: a felirat a kép jobb alsó sarkában jelenik meg (üresen nincs felirat).
+    var GALLERY_IMAGE_ITEM = [
+        { key: "url", type: "image", label: "Kép" },
+        { key: "caption", type: "text", label: "Felirat (a kép jobb alsó sarkában)" }
+    ];
 
     // Widget-típusok. Új típus itt vehető fel (a szerver PageHtmlBuilder-ében is).
     // A def() semleges, sablonos kezdőtartalmat ad (nincs konkrét név/hely).
@@ -89,7 +99,13 @@
             fields: [
                 { key: "heading", type: "text", label: "Címsor" },
                 { key: "intro", type: "textarea", label: "Bevezető" },
-                { key: "images", type: "list", label: "Képek", item: [{ key: "url", type: "image", label: "Kép" }] }
+                { key: "images", type: "list", label: "Képek", item: GALLERY_IMAGE_ITEM },
+                // Csoportok egy galérián belül (pl. „X hotel”, alatta a képei; „Y hotel”...).
+                // A csoport nélküli képek (fent) a csoportok előtt jelennek meg.
+                { key: "groups", type: "list", label: "Csoportok (pl. X hotel, Y hotel)", item: [
+                    { key: "title", type: "text", label: "Csoport neve" },
+                    { key: "images", type: "list", label: "A csoport képei", item: GALLERY_IMAGE_ITEM }
+                ] }
             ]
         },
         band: {
@@ -541,13 +557,37 @@
                 text: "↗ Szállásoldal megnyitása új lapon",
                 style: "display:block;color:#2f6fb0;text-decoration:underline;margin-bottom:8px"
             }),
-            h("div", { class: "ed-section-type", style: "margin:4px 0 6px", text: "Színek (üresen a Téma színeit örökli)" }),
+            h("div", { class: "ed-hint", text: "A színek üresen hagyva a Téma beállításait öröklik — csak ott írj be egyedi színt, ahol el akarsz térni." }),
+
+            h("div", { class: "ed-section-type", style: "margin:4px 0 6px", text: "Címsor és szövegek" }),
+            colorOverride(pp, "titleColor", "A szállás címe"),
+            colorOverride(pp, "linkColor", "Linkek (morzsa, „még N fotó” stb.)"),
+
+            h("div", { class: "ed-section-type", style: "margin:12px 0 6px", text: "Szoba-lista" }),
+            colorOverride(pp, "roomNameColor", "Szoba neve"),
+            colorOverride(pp, "priceColor", "Ár"),
+            colorOverride(pp, "selectRoomButtonColor", "„Szoba kiválasztása” gomb háttere"),
+            colorOverride(pp, "selectRoomButtonTextColor", "„Szoba kiválasztása” gomb szövege"),
+
+            h("div", { class: "ed-section-type", style: "margin:12px 0 6px", text: "Gyors adatsáv („A szállás alapadatai”)" }),
+            colorOverride(pp, "quickFactsBgColor", "Háttér"),
+            colorOverride(pp, "quickFactsTextColor", "Szöveg"),
+
+            h("div", { class: "ed-section-type", style: "margin:12px 0 6px", text: "Kártyák és jelzések" }),
             colorOverride(pp, "surfaceColor", "Kártyák háttere"),
-            colorOverride(pp, "summaryBgColor", "Foglalási összesítő háttere"),
-            colorOverride(pp, "summaryTextColor", "Összesítő szövege"),
-            colorOverride(pp, "buttonColor", "Foglalás gomb"),
             colorOverride(pp, "successColor", "Kedvező jelzés (pipa, „árban van”)"),
             colorOverride(pp, "warningColor", "Figyelmeztetés („nem foglalható”)"),
+
+            h("div", { class: "ed-section-type", style: "margin:12px 0 6px", text: "Foglalási összesítő (oldalsáv)" }),
+            colorOverride(pp, "summaryBgColor", "Háttér"),
+            colorOverride(pp, "summaryTextColor", "Szöveg"),
+            colorOverride(pp, "buttonColor", "„Foglalás véglegesítése” gomb háttere"),
+            colorOverride(pp, "buttonTextColor", "„Foglalás véglegesítése” gomb szövege"),
+
+            h("div", { class: "ed-section-type", style: "margin:12px 0 6px", text: "Véglegesítés (felugró ablak)" }),
+            colorOverride(pp, "finalizeModalBgColor", "Az ablak háttere"),
+            colorOverride(pp, "finalizeModalTextColor", "Az ablak szövege"),
+
             h("div", { class: "ed-section-type", style: "margin:12px 0 6px", text: "Galéria" }),
             field("Galéria sormagasság", rangeInput(pp, "galleryRowHeight", 90, 420)),
             h("div", { class: "ed-section-type", style: "margin:12px 0 6px", text: "Megjelenő blokkok" }),
@@ -700,6 +740,77 @@
     }
 
     function rebuild() { buildPanel(); onChange(); }
+
+    // ---------- AI szerkesztés (csak admin-módban; a szerver is ellenőrzi) ----------
+    // Az utasítás + a teljes aktuális állapot megy a szervernek; a visszakapott állapot a
+    // szerkesztőbe töltődik (előnézet + autosave a szokásos úton), és egy lépésben visszavonható.
+    if (cfg.aiEdit) {
+        var aiBox = document.getElementById("aiEditBox");
+        var aiText = document.getElementById("aiEditText");
+        var aiRun = document.getElementById("aiEditRun");
+        var aiUndo = document.getElementById("aiEditUndo");
+        var aiMsg = document.getElementById("aiEditMsg");
+        var aiBefore = null;
+
+        function aiSay(text, color) { aiMsg.textContent = text; aiMsg.style.color = color || ""; }
+        function applyState(next) {
+            state.site = next.site;
+            state.page = next.page;
+            // A régi/hiányos design-nál is legyenek meg a szállásoldal alapértékei.
+            state.site.propertyPage = state.site.propertyPage || {};
+            Object.keys(PROPERTY_PAGE_DEFAULTS).forEach(function (k) {
+                if (state.site.propertyPage[k] === undefined) state.site.propertyPage[k] = PROPERTY_PAGE_DEFAULTS[k];
+            });
+            state.site.theme = state.site.theme || {};
+            state.site.brand = state.site.brand || {};
+            state.site.menu = state.site.menu || [];
+            state.site.footer = state.site.footer || { visible: true, showMenu: true };
+            state.page.sections = state.page.sections || [];
+            rebuild();
+        }
+
+        document.getElementById("btnAiEdit").addEventListener("click", function () {
+            aiBox.hidden = !aiBox.hidden;
+            if (!aiBox.hidden) aiText.focus();
+        });
+        document.getElementById("aiEditClose").addEventListener("click", function () { aiBox.hidden = true; });
+
+        aiRun.addEventListener("click", async function () {
+            var instruction = aiText.value.trim();
+            if (!instruction) { aiSay("Írd le, mit változtasson az AI.", "#dc3545"); aiText.focus(); return; }
+            aiRun.disabled = true;
+            aiSay("Az AI dolgozik az oldalon… (akár egy percig is tarthat)", "#6c757d");
+            try {
+                var res = await fetch("/Editor/AiEdit/" + cfg.pageId, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "RequestVerificationToken": token },
+                    body: JSON.stringify({ instruction: instruction, state: { site: state.site, page: state.page } })
+                });
+                var json = null;
+                try { json = await res.json(); } catch (e) {}
+                if (!res.ok || !json) {
+                    aiSay((json && json.error) || "Az AI-os szerkesztés nem sikerült (" + res.status + ").", "#dc3545");
+                } else {
+                    aiBefore = JSON.parse(JSON.stringify({ site: state.site, page: state.page }));
+                    applyState({ site: json.site, page: json.page });
+                    aiUndo.hidden = false;
+                    aiSay("✓ " + json.summary, "#198754");
+                }
+            } catch (e) {
+                aiSay("Az AI-os szerkesztés nem sikerült (hálózati hiba).", "#dc3545");
+            }
+            aiRun.disabled = false;
+        });
+
+        aiUndo.addEventListener("click", function () {
+            if (!aiBefore) return;
+            applyState(aiBefore);
+            aiBefore = null;
+            aiUndo.hidden = true;
+            aiSay("Az AI előtti állapot visszaállítva.", "#6c757d");
+        });
+    }
+
 
     // ---------- Változás → render + broadcast + autosave ----------
     var bc = ("BroadcastChannel" in window) ? new BroadcastChannel("foglalas-editor-" + cfg.pageId) : null;

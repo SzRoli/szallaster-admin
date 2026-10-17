@@ -45,15 +45,24 @@ else
                 <span>Új szálláshely</span>
             </a>
         </div>
+        @{ var today = DateOnly.FromDateTime(DateTime.Today); }
         @foreach (var p in Model)
         {
             var cover = p.Photos.FirstOrDefault(x => x.IsCover)?.Url
                         ?? p.Photos.FirstOrDefault()?.Url;
             var capacity = p.Rooms.Where(r => r.IsActive).Sum(r => r.MaxGuests);
-            var activePlans = p.RatePlans.Count(r => r.IsActive);
+            var activePlans = p.RatePlans.Count(r => !r.IsDayOverride && r.EndDate >= today);
             var progress = Math.Clamp((int)Math.Round(Math.Min(p.WizardStep, 14) / 14.0 * 100), 5, 100);
+            var tags = p.Tags();
+            var activeTag = tags.FirstOrDefault(t => t.Active);
             <div class="col-md-6 col-lg-4">
                 <div class="card h-100">
+                    <div class="pub-tag-host rounded-top" data-tag-preview="@p.Id">
+                    @if (activeTag is not null)
+                    {
+                        <span class="pub-tag @(activeTag.Style == PropertyTagStyle.Diagonal ? "pub-tag-diagonal" : "pub-tag-ribbon")"
+                              style="--tag-bg:@PropertyTag.SafeColor(activeTag.BgColor, "#c0392b");--tag-fg:@PropertyTag.SafeColor(activeTag.TextColor, "#ffffff")">@activeTag.Text</span>
+                    }
                     @if (!string.IsNullOrWhiteSpace(cover))
                     {
                         <img src="@cover" class="card-img-top" style="height:170px;object-fit:cover;" alt="@p.Name"/>
@@ -63,6 +72,7 @@ else
                         <div class="card-img-top d-flex align-items-center justify-content-center"
                              style="height:170px;background:linear-gradient(135deg,#dfe9e3,#cfdcd4);font-size:2.4rem;">🏡</div>
                     }
+                    </div>
                     <div class="card-body">
                         <div class="d-flex justify-content-between align-items-start gap-2">
                             <h5 class="card-title mb-1">@(string.IsNullOrWhiteSpace(p.Name) ? "(névtelen szállás)" : p.Name)</h5>
@@ -92,7 +102,7 @@ else
                             {
                                 <text> · 🚪 @p.Rooms.Count(r => r.IsActive) szoba</text>
                             }
-                            · 💰 @activePlans aktív árszabály
+                            · 💰 @activePlans érvényes árszabály
                         </div>
                         @if (!p.WizardCompleted)
                         {
@@ -103,7 +113,7 @@ else
                         }
                         else if (activePlans == 0)
                         {
-                            <div class="alert alert-warning py-1 px-2 small mb-2">⚠️ Nincs aktív árszabály — a szállás nem foglalható.</div>
+                            <div class="alert alert-warning py-1 px-2 small mb-2">⚠️ Nincs érvényes árszabály — a szállás nem foglalható.</div>
                         }
                         <form asp-action="SaveSlug" asp-route-id="@p.Id" method="post" class="d-flex align-items-center gap-1 mt-2">
                             @Html.AntiForgeryToken()
@@ -119,6 +129,11 @@ else
                         <a asp-action="Wizard" asp-route-id="@p.Id" class="btn btn-sm btn-primary flex-grow-1">
                             @(p.WizardCompleted ? "Szerkesztés" : "Folytatás")
                         </a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-tags-open="@p.Id"
+                                data-name="@p.Name" data-tags="@System.Text.Json.JsonSerializer.Serialize(tags, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))"
+                                title="Címkék (pl. Akció, Új) — az aktív címke a foglalási oldalon a kép bal felső sarkában jelenik meg.">
+                            🏷 Címkék@(tags.Count > 0 ? $" ({tags.Count})" : "")
+                        </button>
                         <form asp-action="ToggleActive" asp-route-id="@p.Id" method="post"
                               onsubmit="return @(p.IsActive ? "confirm('Inaktiválod ezt a szállást? A foglalási oldalon nem fog megjelenni, de minden adata megmarad.')" : "true");">
                             @Html.AntiForgeryToken()
@@ -137,4 +152,152 @@ else
             </div>
         }
     </div>
+}
+
+<div class="modal fade" id="tagsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">🏷 Címkék – <span id="tagsPropName"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-secondary">
+                    A kiválasztott (aktív) címke a foglalási oldalon, a szállás képének bal felső sarkában jelenik meg —
+                    masniként vagy 45°-ban átfutó sávként, a megadott háttér- és betűszínnel. Egyszerre egy címke lehet aktív.
+                </p>
+                <div id="tagsList"></div>
+                <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="tagsAdd">+ Új címke</button>
+                <div class="alert alert-danger py-1 px-2 small mt-2 d-none" id="tagsError"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Mégse</button>
+                <button type="button" class="btn btn-primary" id="tagsSave">Mentés</button>
+            </div>
+        </div>
+    </div>
+</div>
+<form id="tagsTokenForm" class="d-none">@Html.AntiForgeryToken()</form>
+
+@section Scripts {
+<script>
+(function () {
+    "use strict";
+    var modalEl = document.getElementById("tagsModal");
+    var listEl = document.getElementById("tagsList");
+    var errEl = document.getElementById("tagsError");
+    var saveBtn = document.getElementById("tagsSave");
+    var token = document.querySelector('#tagsTokenForm input[name="__RequestVerificationToken"]').value;
+    var MAX_LEN = @PropertyTag.MaxTextLength, MAX_TAGS = @PropertyTag.MaxTags;
+    var propId = 0, tags = [], openBtn = null;
+
+    function esc(s) {
+        return (s == null ? "" : String(s)).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function tagHtml(t) {
+        var cls = +t.style === 1 ? "pub-tag-diagonal" : "pub-tag-ribbon";
+        return '<span class="pub-tag ' + cls + '" style="--tag-bg:' + esc(t.bgColor) + ';--tag-fg:' + esc(t.textColor) + '">'
+            + esc(t.text || "Címke") + "</span>";
+    }
+
+    function render() {
+        if (!tags.length) {
+            listEl.innerHTML = '<div class="text-secondary small">Még nincs címke. Hozz létre egyet az „+ Új címke” gombbal.</div>';
+            return;
+        }
+        listEl.innerHTML = tags.map(function (t, i) {
+            return '<div class="adm-tag-row" data-i="' + i + '">'
+                + '<div class="adm-tag-preview pub-tag-host">' + tagHtml(t) + "</div>"
+                + '<div class="adm-tag-fields">'
+                + '<input type="text" class="form-control form-control-sm" data-f="text" maxlength="' + MAX_LEN + '" placeholder="Felirat, pl. Akció" value="' + esc(t.text) + '">'
+                + '<label class="adm-tag-color" title="Háttérszín">Háttér <input type="color" data-f="bgColor" value="' + esc(t.bgColor) + '"></label>'
+                + '<label class="adm-tag-color" title="Betűszín">Betű <input type="color" data-f="textColor" value="' + esc(t.textColor) + '"></label>'
+                + '<select class="form-select form-select-sm" data-f="style" style="width:auto">'
+                + '<option value="0"' + (+t.style === 1 ? "" : " selected") + ">🎀 Masni</option>"
+                + '<option value="1"' + (+t.style === 1 ? " selected" : "") + ">⟋ Átlós sáv</option></select>"
+                + '<label class="small d-flex align-items-center gap-1 mb-0"><input type="radio" class="form-check-input mt-0" name="tagActive" data-f="active"' + (t.active ? " checked" : "") + "> Aktív</label>"
+                + '<button type="button" class="btn btn-sm btn-outline-danger" data-del title="Törlés">✕</button>'
+                + "</div></div>";
+        }).join("") + '<label class="small d-flex align-items-center gap-1 mt-2"><input type="radio" class="form-check-input mt-0" name="tagActive" data-none'
+            + (tags.some(function (t) { return t.active; }) ? "" : " checked") + "> Egyik sem aktív (nem jelenik meg címke)</label>";
+    }
+
+    function rowPreview(i) {
+        var box = listEl.querySelector('.adm-tag-row[data-i="' + i + '"] .adm-tag-preview');
+        if (box) box.innerHTML = tagHtml(tags[i]);
+    }
+
+    listEl.addEventListener("input", function (e) {
+        var row = e.target.closest(".adm-tag-row"), f = e.target.dataset.f;
+        if (!row || !f || f === "active" || f === "style") return;
+        var i = +row.dataset.i;
+        tags[i][f] = e.target.value;
+        rowPreview(i);
+    });
+    listEl.addEventListener("change", function (e) {
+        if (e.target.dataset.none !== undefined) { tags.forEach(function (t) { t.active = false; }); return; }
+        var row = e.target.closest(".adm-tag-row");
+        if (!row) return;
+        var i = +row.dataset.i;
+        if (e.target.dataset.f === "active") tags.forEach(function (t, j) { t.active = j === i; });
+        if (e.target.dataset.f === "style") { tags[i].style = +e.target.value; rowPreview(i); }
+    });
+    listEl.addEventListener("click", function (e) {
+        if (!e.target.matches("[data-del]")) return;
+        tags.splice(+e.target.closest(".adm-tag-row").dataset.i, 1);
+        render();
+    });
+    document.getElementById("tagsAdd").onclick = function () {
+        if (tags.length >= MAX_TAGS) return;
+        tags.push({ id: "", text: "", bgColor: "#c0392b", textColor: "#ffffff", style: 0, active: tags.length === 0 });
+        render();
+        var inputs = listEl.querySelectorAll('[data-f="text"]');
+        if (inputs.length) inputs[inputs.length - 1].focus();
+    };
+
+    document.querySelectorAll("[data-tags-open]").forEach(function (btn) {
+        btn.onclick = function () {
+            openBtn = btn;
+            propId = +btn.dataset.tagsOpen;
+            tags = JSON.parse(btn.dataset.tags || "[]");
+            document.getElementById("tagsPropName").textContent = btn.dataset.name || "";
+            errEl.classList.add("d-none");
+            render();
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        };
+    });
+
+    saveBtn.onclick = async function () {
+        errEl.classList.add("d-none");
+        if (tags.some(function (t) { return !(t.text || "").trim(); })) {
+            errEl.textContent = "Minden címkének adj feliratot (vagy töröld az üreset).";
+            errEl.classList.remove("d-none");
+            return;
+        }
+        saveBtn.disabled = true;
+        try {
+            var res = await fetch("@Url.Action("SaveTags")", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "RequestVerificationToken": token },
+                body: JSON.stringify({ id: propId, tags: tags })
+            });
+            var j = res.ok ? await res.json() : null;
+            if (!j || !j.ok) throw new Error();
+            openBtn.dataset.tags = JSON.stringify(j.tags);
+            openBtn.textContent = "🏷 Címkék" + (j.tags.length ? " (" + j.tags.length + ")" : "");
+            var active = j.tags.filter(function (t) { return t.active; })[0];
+            var host = document.querySelector('[data-tag-preview="' + propId + '"]');
+            var old = host && host.querySelector(".pub-tag");
+            if (old) old.remove();
+            if (host && active) host.insertAdjacentHTML("afterbegin", tagHtml(active));
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        } catch (e) {
+            errEl.textContent = "A mentés nem sikerült — próbáld újra.";
+            errEl.classList.remove("d-none");
+        }
+        saveBtn.disabled = false;
+    };
+})();
+</script>
 }
