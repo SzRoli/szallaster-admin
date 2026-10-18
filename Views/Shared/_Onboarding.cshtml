@@ -1,0 +1,128 @@
+@{
+    // Regisztráció után a szerver jelzi, hogy induljon a menü-bemutató (AccountController).
+    var startOnboarding = TempData["StartOnboarding"] != null;
+
+    // A súgó témái: kulcs (OnboardingImageTours a wwwroot/js/onboarding-tours.js-ben), ikon, cím, leírás.
+    var helpGroups = new (string Group, (string Key, string Icon, string Title, string Text)[] Topics)[]
+    {
+        ("Kezdés", new[]
+        {
+            ("dashboard", "📊", "Vezérlőpult", "Vendéglink, függő és közelgő foglalások, statisztikák, export."),
+            ("workspaces", "🗂️", "Munkaterületek", "Több, egymástól független üzlet kezelése egy fiókkal."),
+            ("quickmenu", "💬", "Gyorsmenü és AI súgó", "AI súgó, hibajelentés és ez a súgó — a jobb alsó ＋ gombról."),
+        }),
+        ("Szállások", new[]
+        {
+            ("hostunits", "🏛️", "Vendéglátó egység", "Hivatalos NTAK-adatok, adószám, bankszámla."),
+            ("properties", "🏢", "Szálláshelyek", "Állapotok, saját link, címkék, inaktiválás."),
+            ("wizard", "✨", "Szálláshely-varázsló", "A 14 lépés a típustól az élesítésig."),
+            ("rates", "💰", "Árazás", "Árszabályok, létszám szerinti ár, gyermekár, IFA."),
+            ("apartments", "🚪", "Szobák", "Ágyak, képek, felszereltség, foglalási típusok."),
+            ("calendar", "📅", "Naptár és foglalások", "Jóváhagyás, elutasítás, zárolás, egyedi és tömeges ár."),
+            ("ical", "🔄", "Csatorna-szinkron", "Booking.com, Szállás.hu, Airbnb naptár-összekötés."),
+            ("cleaning", "🧹", "Takarítás", "Titkos link a takarítónak, emlékeztető email."),
+            ("ifa", "🧾", "IFA kimutatás", "Havi összesítés a bevalláshoz."),
+        }),
+        ("Megjelenés és fiók", new[]
+        {
+            ("pages", "🎨", "Saját weboldal", "Oldalak létrehozása, vizuális szerkesztő, publikálás."),
+            ("settings", "⭐", "Beállítások", "Vendégértékelések és értékelési szempontok."),
+            ("emails", "✉️", "Email sablonok", "Vendégeknek küldött levelek szerkesztése, teszt, AI."),
+            ("subscription", "💳", "Előfizetés", "Csomagok, ciklusváltás, lemondás."),
+        }),
+    };
+}
+
+@* Súgó modal — témaválasztó *@
+<div class="modal fade" id="helpModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">📘 Súgó és bemutató</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+            </div>
+            <div class="modal-body">
+                <div class="help-hero">
+                    <div>
+                        <div class="t">Interaktív bemutatók</div>
+                        <div class="s">Válassz egy témát a képes, lépésenkénti bemutatóhoz, vagy indítsd a menükön végigvezető túrát.</div>
+                    </div>
+                    <button type="button" class="btn btn-success" onclick="OB.fromHelp('__menu')">▶ Menü bemutató</button>
+                </div>
+
+                <div class="help-search">
+                    <span>🔎</span>
+                    <input type="search" id="helpSearch" class="form-control" placeholder="Keress egy témára: árszabály, Booking, takarító, email…" autocomplete="off"/>
+                </div>
+
+                @foreach (var g in helpGroups)
+                {
+                    <div data-help-group>
+                        <div class="help-group">@g.Group</div>
+                        <div class="row g-3">
+                            @foreach (var t in g.Topics)
+                            {
+                                <div class="col-sm-6 col-lg-4" data-help-col>
+                                    <button type="button" class="help-card help-card--btn" data-help-topic="@t.Key" onclick="OB.fromHelp('@t.Key')">
+                                        <span class="help-card__play">▶ Megnézem</span>
+                                        <div class="help-card__icon">@t.Icon</div>
+                                        <h6>@t.Title</h6>
+                                        <p>@t.Text</p>
+                                        <span class="help-card__count"></span>
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                <span class="me-auto small text-secondary">Tipp: a bemutatóban a ← → nyilakkal is léphetsz, az Esc bezárja.</span>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Bezárás</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+@if (startOnboarding)
+{
+    <text>window.__startOnboarding = true;</text>
+}
+// Élő menü-bemutató (az oldalsáv menüpontjain végigvezető túra)
+window.OnboardingSteps = [
+    { icon: '🏡', title: 'Üdvözlünk a Szállástér partnerfelületén! 🎉',
+      html: 'Nézzük végig röviden, mit hol találsz. A nyilakkal vagy a gombokkal léphetsz, és bármikor kihagyhatod — a <strong>📘 Súgó</strong> menüpontból újraindítható.' },
+    { selector: '[data-tour="workspace"]', icon: '🗂️', title: 'Munkaterület',
+      html: 'Egy munkaterület egy önálló „üzlet” saját szállásokkal, foglalásokkal és weboldallal. Ha több van, itt váltasz köztük; a ⚙️ a kezelésük.' },
+    { selector: '[data-tour="dashboard"]', icon: '📊', title: 'Vezérlőpult',
+      html: 'A napod kezdőpontja: a <strong>vendéglinked</strong>, a jóváhagyásra váró és a közelgő foglalások, valamint a bevételi statisztikák.' },
+    { selector: '[data-tour="help"]', icon: '📘', title: 'Súgó és bemutató',
+      html: 'Itt találod a <strong>témánkénti képes bemutatókat</strong> — minden képernyőt lépésről lépésre, kiemelésekkel mutatunk be.' },
+    { selector: '[data-tour="properties"]', icon: '🏢', title: 'Szálláshelyek',
+      html: 'Itt veszed fel a szállásaidat egy <strong>14 lépéses varázslóval</strong> (képek, szobák, árak…), és itt kezeled őket: címkék, saját link, inaktiválás.' },
+    { selector: '[data-tour="hostunits"]', icon: '🏛️', title: 'Vendéglátó egységek',
+      html: 'A hivatalos <strong>NTAK-adatok</strong> (hivatalos név, adószám, NTAK szám, bankszámla). Érdemes elsőként felvenni — a varázslóban már csak kiválasztod.' },
+    { selector: '[data-tour="calendar"]', icon: '📅', title: 'Naptár',
+      html: 'Itt <strong>hagyod jóvá</strong> vagy utasítod el a foglalásokat, <strong>zárolsz</strong> napokat, és állítasz egyedi vagy tömeges árat.' },
+    { selector: '[data-tour="ical"]', icon: '🔄', title: 'Csatorna-szinkron',
+      html: 'Kösd össze a naptárad a <strong>Booking.com</strong>, a <strong>Szállás.hu</strong> vagy az Airbnb naptárával, hogy ne legyen dupla foglalás.' },
+    { selector: '[data-tour="cleaning"]', icon: '🧹', title: 'Takarítás',
+      html: 'A takarítód egy <strong>titkos linken</strong> látja a beosztását, és emlékeztető emailt is kap — fiók nélkül.' },
+    { selector: '[data-tour="ifa"]', icon: '🧾', title: 'IFA kimutatás',
+      html: 'Az idegenforgalmi adó <strong>havi összesítése</strong> a bevalláshoz.' },
+    { selector: '[data-tour="pages"]', icon: '🎨', title: 'Weboldalaim',
+      html: 'Készíts <strong>saját weboldalt</strong> kód nélkül: kezdőlap, bemutatkozás, galéria, kapcsolat — élő előnézettel.' },
+    { selector: '[data-tour="settings"]', icon: '🛠️', title: 'Beállítások',
+      html: 'Vendégértékelések és a vendégeknek küldött <strong>email sablonok</strong> testreszabása.' },
+    { selector: '[data-tour="subscription"]', icon: '💳', title: 'Előfizetés',
+      html: 'Csomagválasztás, ciklusváltás és lemondás.' },
+    { selector: '[data-tour="trial"]', icon: '⏳', title: 'Csomagod állapota',
+      html: 'Itt látod, hány nap van hátra a próbaidőből, vagy melyik csomagod aktív.' },
+    { selector: '[data-tour="fab"]', icon: '＋', title: 'Gyorsmenü',
+      html: 'A jobb alsó <strong>＋</strong> gomb mögött az <strong>AI súgó</strong>, a <strong>📘 Súgó</strong> és a <strong>🐞 hibajelentés</strong> — minden oldalról.' },
+    { icon: '🚀', title: 'Készen állsz!',
+      html: 'Kezdd egy <strong>vendéglátó egység</strong> felvételével, majd vidd fel az első <strong>szálláshelyed</strong> a varázslóval. Jó vendégvárást!' }
+];
+</script>
+<script src="~/js/onboarding-tours.js" asp-append-version="true"></script>
