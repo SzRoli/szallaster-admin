@@ -294,6 +294,81 @@ body.landing {
 .ld-band h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 800; margin: 0 0 12px; }
 .ld-band p { opacity: .9; max-width: 560px; margin: 0 auto 28px; line-height: 1.7; }
 
+/* Kockázatmentes indulás: szöveg + Alap csomag kártya */
+.ld-start {
+    background:
+        radial-gradient(700px 360px at 90% -20%, rgba(200, 162, 75, .25), transparent 60%),
+        linear-gradient(135deg, var(--ld-deep), var(--ld-primary-dark) 55%, var(--ld-primary));
+    border-radius: 24px;
+    color: #fff;
+    padding: 56px 48px;
+    display: grid;
+    grid-template-columns: 1.2fr minmax(280px, 400px);
+    gap: 48px;
+    align-items: center;
+}
+
+.ld-start .ld-kicker { background: rgba(200, 162, 75, .2); color: #e6c97f; }
+.ld-start-text h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 800; margin: 0 0 14px; }
+.ld-start-text h2 .gold { color: var(--ld-accent); }
+.ld-start-text p { opacity: .88; line-height: 1.75; margin: 0 0 28px; max-width: 520px; }
+.ld-start-text .cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.ld-start-card {
+    position: relative;
+    background: #fff;
+    color: var(--ld-text);
+    border-radius: 20px;
+    border: 1.5px solid var(--ld-accent);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, .28);
+    padding: 34px 30px 28px;
+}
+
+.ld-start-card h3 { font-size: 1.15rem; font-weight: 800; color: var(--ld-primary-dark); margin: 0 0 6px; }
+
+.ld-start-price { display: flex; align-items: baseline; gap: 6px; margin-bottom: 14px; }
+.ld-start-price .amount { font-size: 2.8rem; font-weight: 800; color: var(--ld-primary); line-height: 1.1; }
+.ld-start-price .per { font-size: 1rem; color: var(--ld-muted); font-weight: 600; }
+
+.ld-start-commission {
+    background: rgba(200, 162, 75, .12);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: .9rem;
+    color: var(--ld-primary-dark);
+    line-height: 1.5;
+    margin-bottom: 18px;
+}
+
+.ld-start-commission strong { font-size: 1.15rem; color: #96742a; }
+
+.ld-start-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+
+.ld-start-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: .95rem;
+    font-weight: 600;
+    color: var(--ld-primary-dark);
+}
+
+.ld-start-list li::before {
+    content: "✓";
+    flex: none;
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: rgba(31, 81, 63, .12);
+    color: var(--ld-primary);
+    font-weight: 800;
+    font-size: .8rem;
+    display: flex; align-items: center; justify-content: center;
+}
+
+@media (max-width: 991px) {
+    .ld-start { grid-template-columns: 1fr; padding: 40px 24px; gap: 36px; }
+}
+
 /* Lábléc */
 .ld-footer { background: var(--ld-deep); color: #b9c8c0; }
 

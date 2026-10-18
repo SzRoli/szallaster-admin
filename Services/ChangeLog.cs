@@ -13,7 +13,7 @@ namespace foglalas.Services;
 /// </summary>
 public static class ChangeLog
 {
-    public const string CurrentVersion = "0.31.0";
+    public const string CurrentVersion = "0.33.0";
 
     public static readonly IReadOnlyList<ReleaseNote> Releases = new List<ReleaseNote>
     {
@@ -390,6 +390,17 @@ public static class ChangeLog
             new(Added, "Admin → Előfizetés-kezelés: „👁 Belépés” gomb partnerenként — az admin a partner admin-felületén dolgozik (minden menüpontot úgy lát és szerkeszthet, mint a partner: szállások, naptár, weboldalak, beállítások...). Felül piros sáv jelzi az admin módot, „↩ Vissza az adminhoz” gombbal. Admin fiókba így nem lehet belépni; a munkamenet 8 óráig él."),
             new(Security, "A partner nevében végzett műveletek a naplóban „[Admin: email]” előtaggal jelennek meg; a visszalépés csak akkor engedett, ha az eredeti fiók ma is admin (Admin:Emails)."),
             new(Added, "Weboldal-szerkesztő → „✨ AI szerkesztés” (CSAK admin-módban, korlátlan): szöveges utasításra az AI átírja az oldal szekcióit és/vagy a közös designt (szövegek, új szekciók, színek, menü...), a partner szállásainak adataival és fotóival. Az eredmény az előnézetben azonnal látszik, egy lépésben visszavonható. Partnerek számára a gomb nem jelenik meg, a végpont pedig 403-at ad."),
+        }),
+        new("0.32.0", new DateOnly(2026, 10, 17), "„Ár ettől”: a legközelebbi foglalható ár", new List<ChangeItem>
+        {
+            new(Changed, "Szállásoldal → „Ár ettől”: időszak választása nélkül a legközelebbi foglalható éjszaka ára látszik „Ár egyeztetés alatt” helyett; választott időszaknál annak ára, ha arra nincs ár, akkor a választott kezdőnaptól a legközelebbi foglalható ár."),
+            new(Changed, "Szállástér főoldal: ha a böngészési időszakban (alapból a következő 60 nap, ill. a kiválasztott hónapok) nincs ár, a kártyán és a térképen a legközelebbi foglalható ár jelenik meg (legfeljebb egy évre előre)."),
+        }),
+        new("0.33.0", new DateOnly(2026, 10, 18), "Súgó és interaktív bemutatók", new List<ChangeItem>
+        {
+            new(Added, "Súgó és bemutató (oldalsáv → „📘 Súgó és bemutató”, ill. a jobb alsó ＋ menü 📘 gombja): témaválasztó 16 témával (vezérlőpult, munkaterületek, vendéglátó egység, szálláshelyek, a varázsló mind a 14 lépése, árazás, szobák, naptár, csatorna-szinkron, takarítás, IFA, weboldal, beállítások, email sablonok, előfizetés, gyorsmenü), kereshető."),
+            new(Added, "Képes, lépésenkénti bemutatók: valódi képernyőképeken kiemelt régió, a leíró panelből nyíl mutat rá; Vissza/Tovább gombok, ← → és Esc billentyűk, lépésjelző. Minden oldalról és felugró ablakról (naptár-fiók, tömeges árazás, árszabály, címkék, email-szerkesztő, előfizetés…) — 56 kép, 232 lépés (wwwroot/images/sugo, wwwroot/js/onboarding-tours.js)."),
+            new(Added, "Élő menü-bemutató: végigvezet az oldalsáv menüpontjain; regisztráció után, illetve az első belépéskor magától elindul, a Súgóból bármikor újraindítható."),
         }),
     };
 }

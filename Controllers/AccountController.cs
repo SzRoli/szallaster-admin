@@ -69,6 +69,7 @@ public class AccountController : Controller
         await _log.InfoAsync("AccountController.Register", "Register", $"Új partner regisztrált: {partner.Email} (#{partner.Id}).");
 
         await SignInAsync(partner, isPersistent: true);
+        TempData["StartOnboarding"] = true; // az első oldalon induljon a menü-bemutató
         return RedirectToAction("Index", "Dashboard");
     }
 
@@ -205,6 +206,7 @@ public class AccountController : Controller
             await _db.SaveChangesAsync();
             await _log.InfoAsync("AccountController.ExternalCallback", "Register",
                 $"Új partner regisztrált Google-fiókkal: {partner.Email} (#{partner.Id}).");
+            TempData["StartOnboarding"] = true;
         }
         else if (partner.GoogleSubject is null)
         {

@@ -71,6 +71,7 @@
     <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true"/>
     <link rel="stylesheet" href="~/css/landing.css" asp-append-version="true"/>
     <link rel="stylesheet" href="~/css/ai-helper.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/css/onboarding.css" asp-append-version="true"/>
     <link rel="stylesheet" href="~/foglalas.styles.css" asp-append-version="true"/>
     @await RenderSectionAsync("Styles", required: false)
 
@@ -96,7 +97,7 @@
             <a class="adm-brand" asp-controller="Dashboard" asp-action="Index">
                 <span class="logo">🏡</span> Foglalás
             </a>
-            <div class="adm-workspace">
+            <div class="adm-workspace" data-tour="workspace">
                 @if (workspaces.Count > 1)
                 {
                     <form asp-controller="Workspaces" asp-action="Switch" method="post" class="adm-ws-switch">
@@ -118,20 +119,21 @@
             </div>
             <nav class="adm-nav">
                 <div class="nav-label">Áttekintés</div>
-                <a class="@(controller == "Dashboard" && action == "Index" ? "active" : "")" asp-controller="Dashboard" asp-action="Index">📊 Vezérlőpult</a>
+                <a class="@(controller == "Dashboard" && action == "Index" ? "active" : "")" asp-controller="Dashboard" asp-action="Index" data-tour="dashboard">📊 Vezérlőpult</a>
+                <button type="button" class="adm-nav-btn" onclick="OB.openHelp()" data-tour="help">📘 Súgó és bemutató</button>
 
                 <div class="nav-label">Szállások</div>
-                <a class="@Active("Properties")" asp-controller="Properties" asp-action="Index">🏢 Szálláshelyek</a>
-                <a class="@Active("HostUnits")" asp-controller="HostUnits" asp-action="Index">🏛️ Vendéglátó egységek</a>
-                <a class="@Active("Calendar")" asp-controller="Calendar" asp-action="Index">📅 Naptár</a>
-                <a class="@Active("Ical")" asp-controller="Ical" asp-action="Index">🔄 Csatorna-szinkron</a>
-                <a class="@Active("Cleaning")" asp-controller="Cleaning" asp-action="Index">🧹 Takarítás</a>
-                <a class="@Active("Reports")" asp-controller="Reports" asp-action="Ifa">🧾 IFA kimutatás</a>
+                <a class="@Active("Properties")" asp-controller="Properties" asp-action="Index" data-tour="properties">🏢 Szálláshelyek</a>
+                <a class="@Active("HostUnits")" asp-controller="HostUnits" asp-action="Index" data-tour="hostunits">🏛️ Vendéglátó egységek</a>
+                <a class="@Active("Calendar")" asp-controller="Calendar" asp-action="Index" data-tour="calendar">📅 Naptár</a>
+                <a class="@Active("Ical")" asp-controller="Ical" asp-action="Index" data-tour="ical">🔄 Csatorna-szinkron</a>
+                <a class="@Active("Cleaning")" asp-controller="Cleaning" asp-action="Index" data-tour="cleaning">🧹 Takarítás</a>
+                <a class="@Active("Reports")" asp-controller="Reports" asp-action="Ifa" data-tour="ifa">🧾 IFA kimutatás</a>
 
                 <div class="nav-label">Megjelenés</div>
-                <a class="@(controller == "Editor" || (controller == "Dashboard" && action == "Pages") ? "active" : "")" asp-controller="Dashboard" asp-action="Pages">🎨 Weboldalaim</a>
-                <a class="@Active("Settings")" asp-controller="Settings" asp-action="Index">🛠️ Beállítások</a>
-                <a class="@Active("Subscription")" asp-controller="Subscription" asp-action="Index">💳 Előfizetés</a>
+                <a class="@(controller == "Editor" || (controller == "Dashboard" && action == "Pages") ? "active" : "")" asp-controller="Dashboard" asp-action="Pages" data-tour="pages">🎨 Weboldalaim</a>
+                <a class="@Active("Settings")" asp-controller="Settings" asp-action="Index" data-tour="settings">🛠️ Beállítások</a>
+                <a class="@Active("Subscription")" asp-controller="Subscription" asp-action="Index" data-tour="subscription">💳 Előfizetés</a>
 
                 @if (User.IsInRole("Admin"))
                 {
@@ -147,7 +149,7 @@
             </nav>
             @if (isAuth && !User.IsInRole("Admin"))
             {
-                <div class="adm-trial-badge @(trial.InTrial && trial.DaysLeft <= 5 ? "warn" : "")">
+                <div data-tour="trial" class="adm-trial-badge @(trial.InTrial && trial.DaysLeft <= 5 ? "warn" : "")">
                     @if (trial.InTrial)
                     {
                         <span>⏳ Próbaidő: @trial.DaysLeft nap</span>
@@ -185,9 +187,10 @@
     </div>
 
     <form id="bugReportTokenForm">@Html.AntiForgeryToken()</form>
-    <div class="bug-fab-wrap">
+    <div class="bug-fab-wrap" data-tour="fab">
         <div class="bug-fab-menu" id="bugFabMenu">
             <button type="button" class="bug-fab-item bug-fab-report" id="bugReportOpen" title="Hibajelentés">🐞</button>
+            <button type="button" class="bug-fab-item bug-fab-help" onclick="OB.openHelp()" title="Súgó és bemutató">📘</button>
             @if (AiOpt.Value.Enabled)
             {
                 <button type="button" class="bug-fab-item bug-fab-ai" id="aiHelperOpen" title="AI súgó">💬</button>
@@ -220,6 +223,8 @@
     {
         @await Html.PartialAsync("_AiHelper")
     }
+
+    @await Html.PartialAsync("_Onboarding")
 
     <script>
         (function () {
@@ -360,6 +365,10 @@ else
 <script src="~/lib/jquery/dist/jquery.min.js"></script>
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
+@if (isAuth)
+{
+    <script src="~/js/onboarding.js" asp-append-version="true"></script>
+}
 @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
