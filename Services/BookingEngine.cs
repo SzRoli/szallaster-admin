@@ -623,7 +623,8 @@ public class BookingEngine
 
         var bookings = await _db.Bookings.AsNoTracking()
             .Where(b => b.ApartmentId == apartment.Id
-                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed
+                            || (b.Status == BookingStatus.AwaitingPayment && b.HoldExpiresAtUtc > DateTime.UtcNow))
                         && b.StartDate < windowEnd && windowStart < b.EndDate
                         && (ignoreBookingId == null || b.Id != ignoreBookingId))
             .Select(b => new { b.StartDate, b.EndDate, b.Units })
@@ -664,7 +665,8 @@ public class BookingEngine
     {
         var bookingConflict = await _db.Bookings.AnyAsync(b =>
             b.ApartmentId == apartmentId
-            && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+            && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed
+                || (b.Status == BookingStatus.AwaitingPayment && b.HoldExpiresAtUtc > DateTime.UtcNow))
             && b.StartDate < end && start < b.EndDate
             && (ignoreBookingId == null || b.Id != ignoreBookingId));
         if (bookingConflict) return true;
@@ -701,7 +703,8 @@ public class BookingEngine
 
         var overlapping = await _db.Bookings.AsNoTracking()
             .Where(b => b.ApartmentId == apartment.Id
-                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed
+                            || (b.Status == BookingStatus.AwaitingPayment && b.HoldExpiresAtUtc > DateTime.UtcNow))
                         && b.StartDate < end && start < b.EndDate
                         && (ignoreBookingId == null || b.Id != ignoreBookingId))
             .Select(b => new { b.StartDate, b.EndDate, b.Units })
@@ -735,7 +738,8 @@ public class BookingEngine
 
         var bookings = await _db.Bookings.AsNoTracking()
             .Where(b => b.ApartmentId == apartment.Id
-                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed
+                            || (b.Status == BookingStatus.AwaitingPayment && b.HoldExpiresAtUtc > DateTime.UtcNow))
                         && b.StartDate < end && start < b.EndDate)
             .Select(b => new { b.StartDate, b.EndDate, b.Units })
             .ToListAsync();

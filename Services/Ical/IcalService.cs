@@ -125,7 +125,8 @@ public class IcalService
 
         var bookings = await _db.Bookings.AsNoTracking()
             .Where(b => b.ApartmentId == apartment.Id
-                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+                        && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed
+                            || (b.Status == BookingStatus.AwaitingPayment && b.HoldExpiresAtUtc > DateTime.UtcNow))
                         && b.StartDate < to && from < b.EndDate)
             .Select(b => new { b.StartDate, b.EndDate, b.Units })
             .ToListAsync();

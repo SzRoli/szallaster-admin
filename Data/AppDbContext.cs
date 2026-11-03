@@ -40,7 +40,10 @@ public class AppDbContext : DbContext
     public DbSet<PriceRuleItem> PriceRuleItems => Set<PriceRuleItem>();
     public DbSet<AvailabilityRule> AvailabilityRules => Set<AvailabilityRule>();
     public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<BookingPayment> BookingPayments => Set<BookingPayment>();
     public DbSet<CalendarBlock> CalendarBlocks => Set<CalendarBlock>();
+    public DbSet<RoomUnit> RoomUnits => Set<RoomUnit>();
+    public DbSet<BookingRoomUnit> BookingRoomUnits => Set<BookingRoomUnit>();
     public DbSet<IcalFeed> IcalFeeds => Set<IcalFeed>();
     public DbSet<DayPrice> DayPrices => Set<DayPrice>();
 
@@ -463,6 +466,13 @@ public class AppDbContext : DbContext
             e.HasIndex(x => x.ReviewToken).IsUnique();
             e.Property(x => x.TotalPrice).HasPrecision(12, 2);
             e.Property(x => x.TouristTaxAmount).HasPrecision(12, 2);
+            e.Property(x => x.PaidAmount).HasPrecision(12, 2);
+            e.Property(x => x.RefundedAmount).HasPrecision(12, 2);
+            e.Property(x => x.CancellationFee).HasPrecision(12, 2);
+            e.Property(x => x.PaymentChoice).HasConversion<int>();
+            e.Property(x => x.Conditions).HasConversion<int>();
+            e.HasIndex(x => x.CancelToken).IsUnique();
+            e.HasIndex(x => new { x.Status, x.HoldExpiresAtUtc });
             e.Property(x => x.Status).HasConversion<int>();
             e.Property(x => x.CleaningTiming).HasConversion<int>();
             e.Property(x => x.Source).HasConversion<int>();
@@ -473,6 +483,47 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.Apartment)
                 .WithMany(a => a.Bookings)
                 .HasForeignKey(x => x.ApartmentId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<RoomUnit>(e =>
+        {
+            e.HasIndex(x => new { x.ApartmentId, x.SortOrder });
+            e.HasOne(x => x.Apartment)
+                .WithMany(a => a.RoomUnits)
+                .HasForeignKey(x => x.ApartmentId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<BookingRoomUnit>(e =>
+        {
+            e.HasKey(x => new { x.BookingId, x.RoomUnitId });
+            e.HasIndex(x => x.RoomUnitId);
+            e.HasOne(x => x.Booking)
+                .WithMany(bk => bk.RoomUnits)
+                .HasForeignKey(x => x.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // ClientCascade (DB-ben NO ACTION): az Apartments felől a Bookings és a RoomUnits is
+            // cascade-el, két útvonalat az SQL Server nem enged. Szoba/szobatípus törlése előtt a
+            // hozzárendeléseket a kód takarítja (RoomUnits.DeleteAssignmentsAsync).
+            e.HasOne(x => x.RoomUnit)
+                .WithMany(r => r.Bookings)
+                .HasForeignKey(x => x.RoomUnitId)
+                .OnDelete(DeleteBehavior.ClientCascade);
+        });
+
+        b.Entity<BookingPayment>(e =>
+        {
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.RefundedAmount).HasPrecision(12, 2);
+            e.Property(x => x.Provider).HasConversion<int>();
+            e.Property(x => x.Status).HasConversion<int>();
+            e.Property(x => x.Currency).HasConversion<int>();
+            e.HasIndex(x => x.ProviderSessionId);
+            e.HasIndex(x => x.BookingGroupId);
+            e.HasOne(x => x.Booking)
+                .WithMany()
+                .HasForeignKey(x => x.BookingId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

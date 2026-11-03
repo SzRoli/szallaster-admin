@@ -39,6 +39,46 @@
 
             <button type="submit" class="btn btn-primary mb-4">Mentés</button>
         </form>
+
+        <div class="card mb-4">
+            <div class="card-header fw-semibold">Online fizetés (Stripe)</div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Ha összekötöd a Stripe-fiókodat, a vendégek foglaláskor kártyával fizethetnek (50% foglaló vagy a teljes összeg),
+                    és a foglalás jóváhagyás nélkül, azonnal végleges. A pénz közvetlenül a te Stripe-fiókodra érkezik, onnan a bankszámládra.
+                    A Stripe kezelési díját a Stripe a befizetésből vonja le.
+                    Szállásonként a varázsló <strong>Feltételek</strong> lépésén kapcsolhatod be.
+                </p>
+                @if (Model.StripeChargesEnabled)
+                {
+                    <div class="mb-3"><span class="badge bg-success">Összekötve</span> <span class="small text-muted">@Model.StripeAccountId — fogadhatsz kártyás fizetést.</span></div>
+                    <a href="@foglalas.Services.StripeConnectService.DashboardUrl" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">Stripe felület megnyitása (egyenleg, kifizetések)</a>
+                    <form asp-action="StripeDisconnect" method="post" class="d-inline ms-2"
+                          onsubmit="return confirm('Biztosan bontod a Stripe-kapcsolatot? A kártyás fizetés azonnal kikapcsol, a vendégek csak jóváhagyásos foglalást küldhetnek, amíg újra össze nem kötsz egy fiókot. A Stripe-fiókod a Stripe-nál megmarad.');">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Stripe kapcsolat bontása</button>
+                    </form>
+                    <div class="form-text">A Stripe-felületre a regisztrációkor megadott Stripe-belépéseddel jutsz be.</div>
+                }
+                else if (!string.IsNullOrWhiteSpace(Model.StripeAccountId))
+                {
+                    <div class="mb-3"><span class="badge bg-warning text-dark">Hiányos adatok</span> <span class="small text-muted">A Stripe regisztráció még nem teljes, kártyás fizetés még nem fogadható.</span></div>
+                    <form asp-action="StripeConnect" method="post" class="d-inline">
+                        <button type="submit" class="btn btn-primary btn-sm">Stripe regisztráció folytatása</button>
+                    </form>
+                    <form asp-action="StripeDisconnect" method="post" class="d-inline ms-2"
+                          onsubmit="return confirm('Biztosan bontod a Stripe-kapcsolatot? A kártyás fizetés azonnal kikapcsol, a vendégek csak jóváhagyásos foglalást küldhetnek, amíg újra össze nem kötsz egy fiókot. A Stripe-fiókod a Stripe-nál megmarad.');">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Stripe kapcsolat bontása</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="mb-3"><span class="badge bg-secondary">Nincs összekötve</span></div>
+                    <form asp-action="StripeConnect" method="post" class="d-inline">
+                        <button type="submit" class="btn btn-primary btn-sm">Stripe összekötése</button>
+                    </form>
+                }
+            </div>
+        </div>
     </div>
 
     <div class="col-lg-5">

@@ -13,7 +13,7 @@ namespace foglalas.Services;
 /// </summary>
 public static class ChangeLog
 {
-    public const string CurrentVersion = "0.33.0";
+    public const string CurrentVersion = "0.36.0";
 
     public static readonly IReadOnlyList<ReleaseNote> Releases = new List<ReleaseNote>
     {
@@ -401,6 +401,39 @@ public static class ChangeLog
             new(Added, "Súgó és bemutató (oldalsáv → „📘 Súgó és bemutató”, ill. a jobb alsó ＋ menü 📘 gombja): témaválasztó 16 témával (vezérlőpult, munkaterületek, vendéglátó egység, szálláshelyek, a varázsló mind a 14 lépése, árazás, szobák, naptár, csatorna-szinkron, takarítás, IFA, weboldal, beállítások, email sablonok, előfizetés, gyorsmenü), kereshető."),
             new(Added, "Képes, lépésenkénti bemutatók: valódi képernyőképeken kiemelt régió, a leíró panelből nyíl mutat rá; Vissza/Tovább gombok, ← → és Esc billentyűk, lépésjelző. Minden oldalról és felugró ablakról (naptár-fiók, tömeges árazás, árszabály, címkék, email-szerkesztő, előfizetés…) — 56 kép, 232 lépés (wwwroot/images/sugo, wwwroot/js/onboarding-tours.js)."),
             new(Added, "Élő menü-bemutató: végigvezet az oldalsáv menüpontjain; regisztráció után, illetve az első belépéskor magától elindul, a Súgóból bármikor újraindítható."),
+        }),
+        new("0.33.1", new DateOnly(2026, 10, 30), "Mobilos dátumválasztó javítása", new List<ChangeItem>
+        {
+            new(Fixed, "Szállástér kereső (mobil): a naptár balra kicsúszott a képernyőről, és az „Előző hónap” gomb nem volt elérhető — most teljes szélességben, középen jelenik meg."),
+            new(Fixed, "Szállásoldal (mobil): a dátumválasztó a képernyő közepén, elsötétített háttér előtt nyílik meg, nem lóg ki; a hónapok kitöltik a szélességet, a lapozó gombok nagyobbak és nem takarják a napok fejlécét."),
+            new(Fixed, "Szállásoldal (mobil): a vendég-választók sora tördel, így az oldal nem görgethető oldalra; a „Módosítás” gomb teljes szélességű."),
+            new(Changed, "Szállástér kereső (mobil): a dátum-panel „Dátumok kiválasztása” gombja görgetés közben is a panel alján marad; a találati lista eszköztára (rendezés, nézetváltó, Szűrők) tördel, nem okoz oldalirányú görgetést."),
+        }),
+        new("0.34.0", new DateOnly(2026, 10, 31), "Stripe-kapcsolat bontása", new List<ChangeItem>
+        {
+            new(Added, "Beállítások → Online fizetés: „Stripe kapcsolat bontása” gomb (megerősítéssel) az összekötött és a hiányos regisztrációjú fióknál is. Bontás után a kártyás fizetés kikapcsol, és a „Stripe összekötése” új fiókot hoz létre — így lehet fiókot cserélni vagy újracsatlakozni."),
+            new(Changed, "A bontás tiltott, amíg egy vendég kártyás fizetése folyamatban van; a már kifizetett foglalások visszatérítése bontás után is működik."),
+        }),
+        new("0.35.0", new DateOnly(2026, 11, 3), "Szálloda típus, szobaszámok és kézi foglalásrögzítés", new List<ChangeItem>
+        {
+            new(Added, "Új szállástípus: Szálloda — több szobás, mint a panzió (szobatípusok darabszámmal, árszabályok, étkezés), konkrét szobaszámokkal."),
+            new(Added, "Szobaszámok (varázsló → Szobák, ill. a szoba szerkesztése): szobatípusonként megadhatók („101-108, 201”); ilyenkor a darabszám a szobák száma. A szobaszám a szálláshelyen belül egyedi, a vendég nem látja."),
+            new(Added, "Szobakiosztás: jóváhagyáskor a foglalás automatikusan szabad szobát kap; a naptárban a foglalás részleteinél kézzel módosítható, ill. „Automatikus kiosztás” gombbal pótolható. Egy szoba egy időszakra csak egy élő foglaláshoz rendelhető."),
+            new(Changed, "Naptár: a hónap foglalásai és a jóváhagyásra várók listája mutatja a kiosztott szobákat, a ki nem osztottakat jelölve."),
+            new(Added, "Kézi foglalásrögzítés minden szállástípushoz (Naptár → „➕ Foglalás rögzítése”, ill. egy napra kattintva „Vendég rögzítése erre a napra”): szobatípus, időszak, szobák száma, létszám, vendégadatok, forrás (telefon/email, Booking.com, Airbnb, egyéb). A foglalás azonnal Foglalt státuszú, takarítási blokkal; email-cím esetén visszaigazoló levél is küldhető."),
+            new(Added, "A rögzítő űrlap élőben mutatja a szabad egységeket és szobaszámokat, kiszámolja a szállásdíjat és az IFA-t (átírható), és jelzi, ha a foglalás sérti a szabályokat (min. éjszaka, előfoglalás, nem kiadható nap) — ez felülbírálható, a túlfoglalás viszont nem."),
+            new(Added, "Szobaszámos szobatípusnál rögzítéskor konkrét szoba választható; üresen hagyva a rendszer osztja ki az első szabadot."),
+            new(Fixed, "Naptár: email-cím (vagy más vendégadat) nélküli foglalásnál a nap-panel nem nyílt meg; a cím sorában az üres részek nem jelennek meg."),
+            new(Changed, "Kézi rögzítés: ha a foglalás sérti a szabályokat (min. éjszaka, előfoglalás), az ár akkor is kiszámolódik a szabályok tartózkodás-feltételei nélkül."),
+            new(Changed, "Panzió: a típus leírása pontosítva — szobatípusok darabszámmal, a foglalások a típus készletéből fogynak."),
+        }),
+        new("0.36.0", new DateOnly(2026, 11, 3), "Szobatábla: homlokzat és folyosós nézet", new List<ChangeItem>
+        {
+            new(Added, "Szobatábla (oldalsáv → Szobatábla, ill. a naptárból): a szobaszámos szálláshely szobái emeletenként — az emeletet a szobaszám adja (0xx földszint, 1xx 1. emelet…). Két nézet, egy kattintással váltható (a választást megjegyzi): homlokzat (ajtók a szobaszámmal, kilincsre akasztott tábla, krétatábla az időszakkal, nyíló ajtó) és félig felülnézetes folyosós alaprajz (babaház-szobák, lebegő infótáblák, liftpanel emeletváltással, nagyítás és forgatás)."),
+            new(Added, "Napválasztó két hétre (hetente lapozható), foglaltság, érkezők, távozók, jóváhagyásra várók és szoba nélküli foglalások száma; kereső vendégnévre és szobaszámra."),
+            new(Added, "A szobára kattintva a foglalás adatai az ajtóból nyílnak; innen áthelyezhető azonos típusú szabad szobába, jóváhagyható, megnyitható a naptárban, szabad szobánál pedig a naptár előtöltött rögzítő űrlapja nyílik (szoba + nap)."),
+            new(Changed, "Szobatábla gyorsítás: a táblák csak rámutatáskor lengenek, az épület nem követi az egeret, könnyebb fények és árnyékok, gyorsabb ajtónyitás és kártya, az állapotok gyorsítótárazva — gyengébb gépen is folyamatos."),
+            new(Added, "Szoba nélküli foglalások sávja „Kiosztás” gombbal; a külső naptárból (iCal) érkezett, szobához nem köthető foglalások jelzése."),
         }),
     };
 }

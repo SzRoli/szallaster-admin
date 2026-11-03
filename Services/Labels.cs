@@ -13,6 +13,7 @@ public static class Labels
         ApartmentType.Panzio => "Panzió",
         ApartmentType.Vendeghaz => "Vendégház",
         ApartmentType.Apartmanhaz => "Apartmanház",
+        ApartmentType.Szalloda => "Szálloda",
         _ => "Szállás"
     };
 
@@ -28,6 +29,8 @@ public static class Labels
         BookingStatus.Confirmed => "Foglalt",
         BookingStatus.Rejected => "Elutasítva",
         BookingStatus.Cancelled => "Törölve",
+        BookingStatus.AwaitingPayment => "Fizetésre vár",
+        BookingStatus.PaymentExpired => "Fizetés elmaradt",
         _ => s.ToString()
     };
 
@@ -37,6 +40,8 @@ public static class Labels
         EmailTemplateType.BookingConfirmed => "Sikeres foglalás (jóváhagyva)",
         EmailTemplateType.BookingRejected => "Elutasítás",
         EmailTemplateType.ReviewRequest => "Értékelés kérése",
+        EmailTemplateType.BookingPaid => "Sikeres fizetés (kártyás foglalás)",
+        EmailTemplateType.BookingCancelled => "Lemondás (visszatérítéssel)",
         EmailTemplateType.CleaningReminder => "Takarítási emlékeztető (takarítónak)",
         _ => t.ToString()
     };

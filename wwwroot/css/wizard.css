@@ -229,27 +229,93 @@
 .wiz-ntak.ready .dot { background: #2f7a5e; }
 .wiz-ntak.missing .dot { background: #c8a24b; }
 
-/* ---------- Élő előnézet ---------- */
-.wiz-preview { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
-.wiz-preview .pv-card { background: #fff; border: 1px solid #e3e8e5; border-radius: 16px; overflow: hidden; box-shadow: 0 6px 18px rgba(22, 36, 30, .07); }
-.wiz-preview .pv-img { aspect-ratio: 16/10; background: linear-gradient(135deg, #dfe9e3, #cfdcd4); display: flex; align-items: center; justify-content: center; color: #8ba095; font-size: 2.2rem; position: relative; }
-.wiz-preview .pv-img img { width: 100%; height: 100%; object-fit: cover; }
-.wiz-preview .pv-type { position: absolute; top: 10px; left: 10px; background: rgba(16, 26, 21, .72); color: #fff; border-radius: 999px; font-size: .72rem; font-weight: 600; padding: 4px 11px; }
-.wiz-preview .pv-body { padding: 16px 18px; }
-.wiz-preview .pv-name { font-weight: 700; font-size: 1.05rem; }
-.wiz-preview .pv-name.placeholder, .wiz-preview .pv-addr.placeholder { color: #a9b4ad; font-style: italic; font-weight: 500; }
-.wiz-preview .pv-addr { font-size: .84rem; color: #6b7a72; margin-top: 3px; }
-.wiz-preview .pv-facts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; font-size: .82rem; color: #44534b; }
-.wiz-preview .pv-facts span { display: inline-flex; align-items: center; gap: 5px; }
-.wiz-preview .pv-amen { margin-top: 10px; font-size: .82rem; color: #6b7a72; line-height: 1.5; }
-.wiz-preview .pv-price { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef1ef; display: flex; align-items: baseline; gap: 6px; }
-.wiz-preview .pv-price b { font-size: 1.2rem; color: #1f513f; }
-.wiz-preview .pv-price small { color: #6b7a72; }
-.wiz-preview .pv-check { padding: 14px 18px; border-top: 1px solid #eef1ef; }
-.wiz-preview .pv-check h4 { font-size: .78rem; text-transform: uppercase; letter-spacing: .07em; color: #7d8b83; margin: 0 0 8px; }
-.wiz-preview .pv-check .row-item { display: flex; align-items: center; gap: 8px; font-size: .84rem; padding: 3px 0; color: #44534b; }
+/* ---------- Élő előnézet: a valódi vendégoldal kicsinyítve ---------- */
+/* Alul hely marad a lebegő (+) gyorsmenü gombnak, hogy ne takarja ki a lista végét. */
+.wiz-preview { min-height: 0; padding-bottom: 70px; display: flex; flex-direction: column; gap: 8px; }
+.wiz-preview .pv-bar { display: flex; align-items: center; gap: 6px; flex: none; }
+.wiz-preview .pv-title { font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #7d8b83; margin-right: auto; }
+.pv-seg { display: inline-flex; background: #e9efeb; border-radius: 9px; padding: 2px; }
+.pv-seg button { border: 0; background: transparent; border-radius: 7px; padding: 4px 9px; font-size: .8rem; color: #44534b; cursor: pointer; }
+.pv-seg button.on { background: #fff; color: #1f513f; box-shadow: 0 1px 3px rgba(22, 36, 30, .12); font-weight: 600; }
+.wiz-preview .pv-icon {
+    width: 30px; height: 30px; border: 1px solid #dfe6e2; background: #fff; border-radius: 8px;
+    color: #44534b; font-size: .95rem; line-height: 1; cursor: pointer;
+}
+.wiz-preview .pv-icon:hover { border-color: #1f513f; color: #1f513f; }
+.wiz-preview .pv-note { flex: none; font-size: .78rem; color: #6b7a72; background: #f5f8f6; border: 1px solid #e3e8e5; border-radius: 10px; padding: 7px 10px; }
+.wiz-preview .pv-stage {
+    position: relative; flex: 1 1 auto; min-height: 280px; overflow: hidden;
+    background: #fff; border: 1px solid #e3e8e5; border-radius: 16px; box-shadow: 0 6px 18px rgba(22, 36, 30, .07);
+}
+/* Két iframe egymáson: a háttérben töltődő cseréli le a látszót (nincs villogás). */
+.wiz-preview .pv-stage iframe {
+    position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0;
+    visibility: hidden; background: #fff;
+}
+.wiz-preview .pv-stage iframe.on { visibility: visible; }
+.wiz-preview .pv-open {
+    position: absolute; right: 10px; bottom: 10px; z-index: 2; border: 0; border-radius: 999px;
+    background: rgba(16, 26, 21, .78); color: #fff; font-size: .76rem; font-weight: 600; padding: 6px 12px;
+    cursor: pointer; opacity: 0; transition: opacity .15s;
+}
+.wiz-preview .pv-stage:hover .pv-open, .wiz-preview .pv-open:focus-visible { opacity: 1; }
+.wiz-preview .pv-msg {
+    position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 24px; text-align: center; font-size: .86rem; color: #6b7a72; background: linear-gradient(135deg, #f6f9f7, #eef4f0);
+}
+.wiz-preview .pv-msg[hidden] { display: none; }
+.wiz-preview .pv-msg .big { font-size: 1.8rem; }
+.wiz-preview .pv-hint { flex: none; font-size: .72rem; color: #97a29b; text-align: center; margin-top: -2px; }
+
+/* Nagy nézet (modal): telefonon középre tett 390 px-es keret, asztalin teljes szélesség. */
+.pv-modal-dialog { max-width: min(1400px, 96vw); }
+.pv-modal-dialog .modal-content { height: 92vh; }
+.pv-big { padding: 0; background: #e9efeb; display: flex; justify-content: center; overflow: hidden; }
+.pv-big iframe { width: 390px; height: 100%; border: 0; background: #fff; box-shadow: 0 0 0 1px #d7dfda, 0 10px 30px rgba(22, 36, 30, .12); }
+#pvModal.pv-desktop .pv-big iframe { width: 100%; box-shadow: none; }
+
+/* Élesítési lista: összecsukható, saját, egyenletes jelölőkkel. */
+.wiz-preview .pv-card { background: #fff; border: 1px solid #e3e8e5; border-radius: 14px; flex: none; }
+.wiz-preview .pv-check { padding: 10px 14px; }
+.wiz-preview .pv-check summary {
+    font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: #7d8b83;
+    display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: none;
+}
+.wiz-preview .pv-check summary::-webkit-details-marker { display: none; }
+.wiz-preview .pv-check summary span { color: #1f513f; letter-spacing: 0; }
+.wiz-preview .pv-check summary span::after { content: " ▾"; color: #97a29b; }
+.wiz-preview .pv-check[open] summary { margin-bottom: 6px; }
+.wiz-preview .pv-check[open] summary span::after { content: " ▴"; }
+.wiz-preview .pv-check .row-item {
+    display: flex; align-items: center; gap: 10px; width: calc(100% + 12px); border: 0; background: none; text-align: left;
+    font-size: .84rem; line-height: 1.2; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; color: #44534b; cursor: pointer;
+}
+.wiz-preview .pv-check .row-item:not(:disabled):hover { background: #f2f6f4; }
+.wiz-preview .pv-check .row-item:disabled { cursor: default; }
 .wiz-preview .pv-check .row-item.ok { color: #1f513f; }
-.wiz-preview .pv-check .row-item .mark { width: 18px; text-align: center; }
+.wiz-preview .pv-check .row-item .mark {
+    flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid #c5d2ca; background: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .66rem; font-weight: 700; color: #fff;
+}
+.wiz-preview .pv-check .row-item.ok .mark { background: #2f7a5e; border-color: #2f7a5e; }
+.wiz-preview .pv-check .row-item.ok .mark::after { content: "✓"; }
+
+/* ---------- Információs ikon + buborék ---------- */
+.wiz-info {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 17px; height: 17px; margin-left: 6px; border-radius: 50%; vertical-align: 1px;
+    background: #e5efe9; color: #1f513f; font: italic 700 .7rem/1 Georgia, serif;
+    cursor: help; user-select: none; transition: background .12s, color .12s;
+}
+.wiz-info:hover, .wiz-info:focus-visible { background: #1f513f; color: #fff; outline: none; }
+.wiz-check .wiz-info { margin-left: 2px; }
+.wiz-tip {
+    position: fixed; z-index: 2000; max-width: 320px; padding: 10px 12px; border-radius: 10px;
+    background: #16241e; color: #eef4f0; font-size: .8rem; line-height: 1.45;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .22); pointer-events: none;
+    opacity: 0; visibility: hidden; transition: opacity .12s;
+}
+.wiz-tip.show { opacity: 1; visibility: visible; }
 
 /* ---------- Lábléc navigáció (mindig látható, a tartalom felette görgethető) ---------- */
 .wiz-nav {
@@ -269,9 +335,9 @@
     .wiz-body { grid-template-columns: 1fr; }
     .wiz-main > #wizStep { overflow-y: visible; }
     .wiz-nav { position: sticky; bottom: 10px; z-index: 20; }
-    .wiz-preview { position: static; order: -1; overflow-y: visible; }
+    .wiz-preview { position: static; order: -1; overflow-y: visible; padding-bottom: 0; }
     .wiz-preview .pv-check { display: none; }
-    .wiz-preview .pv-img { aspect-ratio: 21/9; }
+    .wiz-preview .pv-stage { flex: none; height: 460px; }
 }
 @media (max-width: 640px) {
     .wiz-card { padding: 18px 16px; }

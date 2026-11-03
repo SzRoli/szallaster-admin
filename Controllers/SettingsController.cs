@@ -28,11 +28,21 @@ public class SettingsController : Controller
         _workspace = workspace;
     }
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index([FromServices] StripeConnectService connect)
     {
         var workspaceId = await _workspace.GetIdAsync();
 
         var workspace = await _db.Workspaces.FirstAsync(w => w.Id == workspaceId);
+        // Amíg a Stripe-fiók nem aktív, minden megnyitáskor rákérdezünk — így a később
+        // befejezett regisztráció webhook nélkül is átvezetődik.
+        if (!workspace.StripeChargesEnabled && !string.IsNullOrWhiteSpace(workspace.StripeAccountId))
+        {
+            try { await connect.RefreshAsync(workspace); }
+            catch (Stripe.StripeException ex)
+            {
+                await _log.ErrorAsync("SettingsController.Index", "StripeError", "A Stripe-fiók állapota nem kérhető le.", ex);
+            }
+        }
         ViewBag.Criteria = await _db.ReviewCriteria
             .Where(c => c.WorkspaceId == workspaceId)
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
@@ -56,6 +66,100 @@ public class SettingsController : Controller
         TempData["Message"] = "Beállítások elmentve.";
         return RedirectToAction(nameof(Index));
     }
+
+    // ---------- Online fizetés: Stripe Connect összekötés ----------
+
+    /// <summary>Stripe-fiók összekötése: fiók létrehozása (ha még nincs) és átirányítás a Stripe regisztrációjára.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> StripeConnect([FromServices] StripeConnectService connect) => RedirectToOnboardingAsync(connect);
+
+    /// <summary>A Stripe ide küldi vissza a partnert, ha a regisztrációs link lejárt — új linket kérünk.</summary>
+    [HttpGet]
+    public Task<IActionResult> StripeOnboarding([FromServices] StripeConnectService connect) => RedirectToOnboardingAsync(connect);
+
+    private async Task<IActionResult> RedirectToOnboardingAsync(StripeConnectService connect)
+    {
+        if (!connect.IsConfigured)
+        {
+            TempData["Error"] = "A Stripe nincs beállítva a rendszerben.";
+            return RedirectToAction(nameof(Index));
+        }
+        var workspaceId = await _workspace.GetIdAsync();
+        var workspace = await _db.Workspaces.FirstAsync(w => w.Id == workspaceId);
+        var email = await _db.Partners.Where(p => p.Id == workspace.PartnerId).Select(p => p.Email).FirstOrDefaultAsync();
+        try
+        {
+            var url = await connect.OnboardingUrlAsync(workspace, email, $"{Request.Scheme}://{Request.Host}");
+            await _log.InfoAsync("SettingsController.StripeConnect", "Onboarding", $"Stripe összekötés indítva ({workspace.StripeAccountId}).");
+            return Redirect(url);
+        }
+        catch (Stripe.StripeException ex)
+        {
+            await _log.ErrorAsync("SettingsController.StripeConnect", "StripeError", "A Stripe összekötés nem indítható.", ex);
+            TempData["Error"] = "A Stripe összekötés most nem indítható: " + ex.StripeError?.Message;
+            return RedirectToAction(nameof(Index));
+        }
+    }
+
+    /// <summary>Visszatérés a Stripe regisztrációból — a fiók állapotát rögtön lekérjük.</summary>
+    [HttpGet]
+    public async Task<IActionResult> StripeReturn([FromServices] StripeConnectService connect)
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var workspace = await _db.Workspaces.FirstAsync(w => w.Id == workspaceId);
+        try
+        {
+            await connect.RefreshAsync(workspace);
+        }
+        catch (Stripe.StripeException ex)
+        {
+            await _log.ErrorAsync("SettingsController.StripeReturn", "StripeError", "A Stripe-fiók állapota nem kérhető le.", ex);
+        }
+        TempData[workspace.StripeChargesEnabled ? "Message" : "Error"] = workspace.StripeChargesEnabled
+            ? "A Stripe-fiókod összekötve — mostantól bekapcsolhatod a kártyás foglalást a szállásaidnál (Feltételek lépés)."
+            : "A Stripe regisztráció még nem teljes. Folytasd a „Stripe összekötése” gombbal — amíg nincs kész, a kártyás foglalás nem kapcsolható be.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// A Stripe-kapcsolat bontása: a munkaterület elfelejti az összekötött fiókot, a kártyás
+    /// fizetés kikapcsol (a portál csak jóváhagyásos foglalást kínál). A Stripe-fiók a Stripe-nál
+    /// megmarad; egy újabb „Stripe összekötése” új fiókot hoz létre. A már kifizetett foglalások
+    /// visszatérítése továbbra is működik, mert a fiók azonosítója a fizetés-sorban is el van mentve.
+    /// Amíg vendég fizetés közben van (AwaitingPayment, élő foglalási idővel), a bontás tiltott.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> StripeDisconnect()
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var workspace = await _db.Workspaces.FirstAsync(w => w.Id == workspaceId);
+        if (string.IsNullOrWhiteSpace(workspace.StripeAccountId))
+            return RedirectToAction(nameof(Index));
+
+        var now = DateTime.UtcNow;
+        var paymentsInProgress = await _db.Bookings.AnyAsync(b => b.WorkspaceId == workspaceId
+            && b.Status == BookingStatus.AwaitingPayment
+            && (b.HoldExpiresAtUtc == null || b.HoldExpiresAtUtc > now));
+        if (paymentsInProgress)
+        {
+            TempData["Error"] = "Most éppen egy vendég kártyás fizetése van folyamatban. Várd meg, amíg befejeződik vagy lejár, és utána bontsd a kapcsolatot.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        var oldAccount = workspace.StripeAccountId;
+        workspace.StripeAccountId = null;
+        workspace.StripeChargesEnabled = false;
+        workspace.StripeDetailsSubmitted = false;
+        await _db.SaveChangesAsync();
+
+        await _log.InfoAsync("SettingsController.StripeDisconnect", "Disconnect",
+            $"Stripe-kapcsolat bontva ({oldAccount}).");
+        TempData["Message"] = "A Stripe-kapcsolat megszűnt — a vendégek mostantól csak jóváhagyásos foglalást küldhetnek. A „Stripe összekötése” gombbal új (vagy másik) fiókot köthetsz be.";
+        return RedirectToAction(nameof(Index));
+    }
+
 
     [HttpPost]
     [ValidateAntiForgeryToken]

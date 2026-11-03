@@ -16,7 +16,8 @@
         { v: 0, name: 'Apartman', ico: '🏢', mode: 'single', desc: 'Egyetlen foglalható egység, külön szobák nélkül. Férőhely, ágyak, felszereltség, árak.' },
         { v: 5, name: 'Apartmanház', ico: '🏠', mode: 'spaces', desc: 'Egyetlen foglalható egység, a belső helyiségek (háló, nappali, konyha...) részletes bemutatásával.' },
         { v: 4, name: 'Vendégház', ico: '🏡', mode: 'multi', desc: 'Több külön foglalható szoba, mindegyik saját adatokkal és árakkal.' },
-        { v: 3, name: 'Panzió', ico: '🏨', mode: 'multi', desc: 'Külön foglalható szobák, szobánként önálló naptárral — mint a vendégház.' },
+        { v: 3, name: 'Panzió', ico: '🛎️', mode: 'multi', desc: 'Szobatípusok darabszámmal (pl. 4 db kétágyas) — a foglalások a típus készletéből fogynak.' },
+        { v: 6, name: 'Szálloda', ico: '🏨', mode: 'multi', desc: 'Sok szoba szobatípusokba rendezve, konkrét szobaszámokkal — a foglalásokhoz szobát rendelhetsz.' },
         { v: 1, name: 'Faház', ico: '🌲', mode: 'single', desc: 'Egyetlen foglalható egységként kiadott faház.' },
         { v: 2, name: 'Nyaraló', ico: '🏖️', mode: 'single', desc: 'Egyetlen foglalható egységként kiadott nyaraló.' }
     ];
@@ -25,22 +26,44 @@
     const hasSpaces = () => S.type !== null && typeMeta(S.type).mode === 'spaces';
 
     const MEALS = [
-        { v: 0, name: 'Nincs ellátás' },
-        { v: 1, name: 'Reggeli' },
-        { v: 2, name: 'Félpanzió' },
-        { v: 4, name: 'Teljes ellátás' }
+        { v: 0, name: 'Nincs ellátás',
+          info: 'Csak szállás, étkezés nélkül. Ha egy étkezést is bejelölsz, a vendég csak a bejelölt étkezésekkel foglalhat — ellátás nélküli sor akkor nem lesz.' },
+        { v: 1, name: 'Reggeli',
+          info: 'Reggelit kínálsz. Ha lent árat adsz meg, felárként adódik a szoba árához; üresen hagyva az árban benne van.' },
+        { v: 2, name: 'Félpanzió',
+          info: 'Reggeli + vacsora (vagy ebéd). Ha lent árat adsz meg, felárként adódik a szoba árához.' },
+        { v: 4, name: 'Teljes ellátás',
+          info: 'Napi háromszori étkezés. Ha lent árat adsz meg, felárként adódik a szoba árához.' }
     ];
     const CONDS = [
-        { v: 2, name: 'Teljes visszatérítés' },
-        { v: 4, name: 'Részleges visszatérítés' },
-        { v: 8, name: 'Nem visszatéríthető' },
-        { v: 16, name: 'Rugalmas átfoglalás (átfoglalás esetén egyeztessen a szállásfoglalóval)' }
+        { v: 2, name: 'Teljes visszatérítés',
+          info: 'Rugalmas lemondás: egy határidőig ingyenes, utána lemondási díj jár. A határidőket és a díjakat lent, a „Lemondási díjak” részben állítod be.' },
+        { v: 4, name: 'Részleges visszatérítés',
+          info: 'Mindig van lemondási díj, de a befizetett összeg egy része visszajár. A díjakat lent, a „Lemondási díjak” részben állítod be.' },
+        { v: 8, name: 'Nem visszatéríthető',
+          info: 'Lemondáskor a vendég nem kap vissza pénzt. Cserébe általában kedvezőbb árat várnak: a többi feltételre tegyél felárat, így ez lesz a legolcsóbb sor.' },
+        { v: 16, name: 'Rugalmas átfoglalás (átfoglalás esetén egyeztessen a szállásfoglalóval)',
+          info: 'A vendég egyeztetés után másik időpontra teheti át a foglalását, de lemondásra ez nem jogosít.' }
     ];
     // Kivezetett feltételek (ingyenes lemondás, azonnali / helyszíni fizetés) — a régi adatból is kiszűrjük.
     const RETIRED_CONDS = 1 | 32 | 64;
     // Feltétel-felár módja: a szállásár %-a vagy Ft/fő/éj (a szerver ConditionPriceMode enumja).
     const COND_PRICE_PCT = 1, COND_PRICE_PPN = 0;
     const CURRENCIES = [{ v: 0, name: 'Forint', suf: 'Ft' }, { v: 1, name: 'Euró', suf: '€' }];
+    // Foglalási mód (a szerver BookingMode enumja) és a Stripe-állapot a kártyás módhoz.
+    const BOOKING_MODES = [
+        { v: 0, name: 'Jóváhagyásos', desc: 'A vendég leadja a foglalást, te jóváhagyod. A fizetés módját (utalás, helyszíni fizetés) a visszaigazoló emailben írod meg.' },
+        { v: 1, name: 'Kártyás fizetés', desc: 'A vendég foglaláskor kártyával fizet: 50% foglalót vagy a teljes összeget. Jóváhagyás nem kell, a foglalás azonnal végleges.' },
+        { v: 2, name: 'Mindkettő', desc: 'A vendég választ: jóváhagyást kér, vagy kártyával fizet 50%-ot vagy a teljes összeget.' }
+    ];
+    const PAY = B.payments || { stripeReady: false, settingsUrl: '/Settings' };
+    // Lemondási sávok: csak a Teljes és a Részleges visszatérítés szerkeszthető (a szerver
+    // CancellationPolicy.DefaultFor sablonjai); a Nem visszatéríthető mindig 100%.
+    const TIER_FLAGS = [2, 4];
+    const TIER_DEFAULTS = {
+        2: [{ daysBefore: 14, feePercent: 0 }, { daysBefore: 7, feePercent: 50 }, { daysBefore: 0, feePercent: 100 }],
+        4: [{ daysBefore: 30, feePercent: 20 }, { daysBefore: 7, feePercent: 50 }, { daysBefore: 0, feePercent: 100 }]
+    };
 
     // ---------- Állapot ----------
     const P = B.property;
@@ -78,6 +101,7 @@
         units: P ? (P.units || []).map(u => ({
             id: u.id, name: u.name || '', shortDescription: u.shortDescription || '',
             description: u.description || '', sizeSqm: u.sizeSqm, unitCount: u.unitCount || 1,
+            roomNumbers: u.roomNumbers || '',
             hasPrivateBathroom: !!u.hasPrivateBathroom, hasPrivateWc: !!u.hasPrivateWc, hasBalcony: !!u.hasBalcony,
             extraCotCount: u.extraCotCount || 0, extraBedAllowed: !!u.extraBedAllowed, isActive: u.isActive !== false,
             meals: u.meals || 0, conditions: (u.conditions || 0) & ~RETIRED_CONDS,
@@ -92,6 +116,11 @@
         conditionPrices: Object.fromEntries(CONDS.map(c => {
             const p = P && P.conditionPrices ? P.conditionPrices[c.v] : null;
             return [c.v, { mode: p ? +p.mode : COND_PRICE_PCT, amount: p ? p.amount : null }];
+        })),
+        bookingMode: P ? (P.bookingMode || 0) : 0,
+        cancellationTiers: Object.fromEntries(TIER_FLAGS.map(f => {
+            const t = P && P.cancellationTiers ? P.cancellationTiers[f] : null;
+            return [f, (t && t.length ? t : TIER_DEFAULTS[f]).map(x => ({ daysBefore: x.daysBefore, feePercent: x.feePercent }))];
         })),
         tax: P && P.touristTax ? { ...P.touristTax } : { enabled: false, mode: 0, amount: 500, exemptionAgeLimit: 18, exemptionReasons: '' },
         freeChildAgeLimit: P && P.freeChildAgeLimit != null ? P.freeChildAgeLimit : ''
@@ -125,6 +154,7 @@
             if (!res.ok) throw new Error(res.status);
             const json = await res.json();
             setSave(json.ok ? 'saved' : 'error');
+            if (json.ok && url !== U.saveStepReached) schedulePreviewReload();
             return json;
         } catch (e) {
             setSave('error');
@@ -205,7 +235,7 @@
         { key: 'conditions', label: 'Feltételek', ico: '📋', title: 'Foglalási feltételek', sub: 'Lemondás, visszatérítés, fizetés — és a házirend. Az árazott feltétel felárként jelenik meg a vendégnek, az ár nélküli minden foglalásban benne van.' },
         { key: 'times', label: 'Check-in', ico: '🕑', title: 'Check-in / Check-out', sub: 'Mikor érkezhetnek és meddig maradhatnak a vendégek?' },
         { key: 'cleaning', label: 'Takarítás', ico: '🧹', title: 'Takarítás', sub: 'Mennyi ideig tart, mikorra essen, és ki takarít. A takarító külön, titkos linken látja a beosztását — azt a Takarítás oldalon találod.' },
-        { key: 'rates', label: 'Árak', ico: '💰', title: 'Árszabályok és idegenforgalmi adó', sub: 'Az alap szabály egész évben él, a szezonális szabályok hónap-tartományra szólnak. Mindig a legszűkebb (legszigorúbb) szabály ára érvényesül.' },
+        { key: 'rates', label: 'Árak', ico: '💰', title: 'Árszabályok és idegenforgalmi adó', sub: 'Minden árszabály egy dátum-tartományra és a hét kijelölt napjaira szól. Ha egy napra több szabály is illik, a legrövidebb időszakú szabály ára érvényesül.' },
         { key: 'summary', label: 'Összegzés', ico: '🎉', title: 'Összegzés és élesítés', sub: 'Nézd át a beállításokat, majd tedd közzé a szállást.' }
     ];
     let current = 0;
@@ -309,6 +339,7 @@
         </div>`;
         RENDER[st.key](document.getElementById('stepBody'));
         renderPreview();
+        scrollPreviewToStep();
         box.scrollTo({ top: 0 });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -368,7 +399,11 @@
             entries: S.units.map(u => ({ apartmentId: u.id, conditions: u.conditions })),
             prices: Object.fromEntries(Object.entries(S.conditionPrices)
                 .filter(([, p]) => +p.amount > 0)
-                .map(([k, p]) => [k, { mode: +p.mode, amount: +p.amount }]))
+                .map(([k, p]) => [k, { mode: +p.mode, amount: +p.amount }])),
+            bookingMode: +S.bookingMode || 0,
+            cancellationTiers: Object.fromEntries(TIER_FLAGS.map(f => [f, S.cancellationTiers[f]
+                .filter(t => t.daysBefore !== null && t.daysBefore !== '' && t.feePercent !== null && t.feePercent !== '')
+                .map(t => ({ daysBefore: +t.daysBefore, feePercent: +t.feePercent }))]))
         }),
         times: () => api(U.saveTimes, { id: S.id, checkInFrom: S.checkInFrom, checkInTo: S.checkInTo, checkOutFrom: S.checkOutFrom, checkOutTo: S.checkOutTo }),
         cleaning: () => api(U.saveCleaning, {
@@ -384,6 +419,82 @@
     };
     const numOrNull = v => v === '' || v === null || v === undefined || isNaN(+v) ? null : +v;
 
+    // ---------- Feltételek lépés: foglalási mód + lemondási díjak ----------
+
+    function renderBookingMode() {
+        const sec = document.createElement('div');
+        sec.className = 'wiz-section';
+        const ready = !!PAY.stripeReady;
+        sec.innerHTML = `<h3>💳 Foglalás módja ${tip('Kártyás fizetésnél a vendég a Stripe fizetőoldalán fizet, a pénz a te Stripe-fiókodra érkezik. A foglalás csak sikeres fizetés után kerül be.')}</h3>
+            <div class="wiz-field mb-2" data-f="bookingMode">
+                ${BOOKING_MODES.map(m => {
+                    const disabled = m.v !== 0 && !ready;
+                    return `<label class="form-check border rounded p-2 ps-5 mb-2 d-block ${disabled ? 'text-muted' : ''}">
+                        <input class="form-check-input" type="radio" name="bookingMode" value="${m.v}" ${+S.bookingMode === m.v ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
+                        <strong>${esc(m.name)}</strong><span class="d-block small">${esc(m.desc)}</span></label>`;
+                }).join('')}
+                <div class="err"></div>
+            </div>
+            ${ready ? '' : `<div class="hint">A kártyás fizetéshez előbb kösd össze a Stripe-fiókodat: <a href="${esc(PAY.settingsUrl)}" target="_blank">Beállítások → Online fizetés</a>.</div>`}`;
+        sec.querySelectorAll('input[name="bookingMode"]').forEach(r => r.onchange = () => {
+            S.bookingMode = +r.value;
+            saveStep(current);
+        });
+        return sec;
+    }
+
+    function renderCancellationTiers() {
+        const sec = document.createElement('div');
+        sec.className = 'wiz-section';
+        const label = f => CONDS.find(c => c.v === f).name;
+        const describe = tiers => {
+            const list = tiers.filter(t => t.daysBefore !== null && t.daysBefore !== '' && t.feePercent !== null && t.feePercent !== '')
+                .map(t => ({ d: +t.daysBefore, p: +t.feePercent })).sort((a, b) => b.d - a.d);
+            return list.map((t, i) => (i === list.length - 1 && t.d === 0 ? 'az utolsó napokban' : `legalább ${t.d} nappal előtte`)
+                + ': ' + (t.p <= 0 ? 'ingyenes' : `${t.p}% díj`)).join(' · ');
+        };
+        const render = () => {
+            sec.innerHTML = `<h3>📅 Lemondási díjak ${tip('A díj a szállásdíj (IFA nélkül) %-a. A vendég a befizetett összeg és a díj különbségét kapja vissza — ha a díj nagyobb a befizetettnél, nem jár vissza semmi, de többet sem kell fizetnie.')}</h3>
+                <div class="hint mb-2">Kártyás foglalásnál ez alapján számoljuk ki automatikusan, mennyit kap vissza a vendég, ha lemondja a foglalását. A „Nem visszatéríthető” feltételnél mindig 100% a díj. A szobánál be nem jelölt feltétel sávjai nem számítanak.</div>
+                ${TIER_FLAGS.map(f => `<div class="wiz-item-card mb-3">
+                    <div class="item-head"><span class="title">${esc(label(f))}</span>
+                        <button type="button" class="btn btn-sm btn-link ms-auto tier-reset" data-flag="${f}">Alapértelmezés</button></div>
+                    <div class="wiz-field mb-2" data-f="tiers${f}">
+                        <table class="table table-sm align-middle mb-1"><thead><tr>
+                            <th>Ha legalább ennyi nappal érkezés előtt mondja le</th><th style="width:140px">Lemondási díj</th><th style="width:40px"></th></tr></thead>
+                        <tbody>${S.cancellationTiers[f].map((t, i) => `<tr>
+                            <td><div class="input-group input-group-sm" style="max-width:160px">${num(`cancellationTiers.${f}.${i}.daysBefore`, t.daysBefore, { min: 0 })}<span class="input-group-text">nap</span></div></td>
+                            <td><div class="input-group input-group-sm">${num(`cancellationTiers.${f}.${i}.feePercent`, t.feePercent, { min: 0 })}<span class="input-group-text">%</span></div></td>
+                            <td>${S.cancellationTiers[f].length > 1 ? `<button type="button" class="btn btn-sm btn-outline-danger tier-del" data-flag="${f}" data-i="${i}" title="Sor törlése">×</button>` : ''}</td>
+                        </tr>`).join('')}</tbody></table>
+                        <div class="err"></div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary tier-add" data-flag="${f}">+ sor hozzáadása</button>
+                    <div class="hint mt-2 tier-text" data-flag="${f}">${esc(describe(S.cancellationTiers[f]))}</div>
+                </div>`).join('')}`;
+            sec.querySelectorAll('.tier-add').forEach(b => b.onclick = () => {
+                S.cancellationTiers[b.dataset.flag].push({ daysBefore: null, feePercent: null });
+                render();
+            });
+            sec.querySelectorAll('.tier-del').forEach(b => b.onclick = () => {
+                S.cancellationTiers[b.dataset.flag].splice(+b.dataset.i, 1);
+                render();
+                saveStep(current);
+            });
+            sec.querySelectorAll('.tier-reset').forEach(b => b.onclick = () => {
+                S.cancellationTiers[b.dataset.flag] = TIER_DEFAULTS[b.dataset.flag].map(x => ({ ...x }));
+                render();
+                saveStep(current);
+            });
+        };
+        // Élő összefoglaló gépelés közben (az állapotot a közös data-model kötés írja).
+        // A setTimeout azért kell, mert a kötés a szülő elemen fut — utánunk írja az állapotot.
+        sec.addEventListener('input', () => setTimeout(() => sec.querySelectorAll('.tier-text').forEach(el =>
+            el.textContent = describe(S.cancellationTiers[el.dataset.flag]))));
+        render();
+        return sec;
+    }
+
     // Flag → ár (Ft/fő/éj) szótár a mentéshez: csak a pozitív árakat küldjük.
     const flagPricePayload = prices => {
         const out = {};
@@ -397,6 +508,7 @@
             rooms: S.units.map(u => ({
                 id: u.id, name: u.name, shortDescription: u.shortDescription, description: u.description,
                 sizeSqm: numOrNull(u.sizeSqm), unitCount: +u.unitCount || 1,
+                roomNumbers: u.roomNumbers || '',
                 hasPrivateBathroom: u.hasPrivateBathroom, hasPrivateWc: u.hasPrivateWc, hasBalcony: u.hasBalcony,
                 extraCotCount: +u.extraCotCount || 0, extraBedAllowed: u.extraBedAllowed,
                 beds: u.beds.filter(b => b.bedTypeId && +b.count > 0).map(b => ({ bedTypeId: +b.bedTypeId, count: +b.count })),
@@ -410,7 +522,17 @@
         });
         if (json.ok) {
             let idsChanged = false;
-            (json.rooms || []).forEach(r => { if (S.units[r.clientIndex] && !S.units[r.clientIndex].id) { S.units[r.clientIndex].id = r.id; idsChanged = true; } });
+            (json.rooms || []).forEach(r => {
+                const u = S.units[r.clientIndex];
+                if (!u) return;
+                if (!u.id) { u.id = r.id; idsChanged = true; }
+                // A szobaszámokból a szerver számolja a darabszámot — a mezőt ehhez igazítjuk.
+                if (r.unitCount && +u.unitCount !== r.unitCount) {
+                    u.unitCount = r.unitCount;
+                    const el = document.querySelector(`[data-model="units.${r.clientIndex}.unitCount"]`);
+                    if (el && document.activeElement !== el) el.value = r.unitCount;
+                }
+            });
             (json.spaces || []).forEach(sp => { if (S.units[0].spaces[sp.clientIndex] && !S.units[0].spaces[sp.clientIndex].id) { S.units[0].spaces[sp.clientIndex].id = sp.id; idsChanged = true; } });
             if (idsChanged && STEPS[current].key === 'rooms') renderStep();
         }
@@ -443,9 +565,12 @@
     }
 
     // ---------- Mező-segédek ----------
+    // Kis "i" ikon: rámutatva / fókuszálva elmagyarázza a mezőt. A buborékot a tipBubble kezeli;
+    // hogy a vendég mit lát belőle, azt a jobb oldali élő előnézet mutatja meg.
+    const tip = text => `<span class="wiz-info" tabindex="0" role="button" aria-label="Mit jelent ez a mező?" data-tip="${esc(text)}">i</span>`;
     const field = (label, input, o = {}) => `
         <div class="wiz-field ${o.cls || 'mb-3'}" data-f="${o.key || ''}">
-            <label>${label}${o.req ? '<span class="req">*</span>' : ''}</label>
+            <label>${label}${o.req ? '<span class="req">*</span>' : ''}${o.info ? tip(o.info) : ''}</label>
             ${input}
             ${o.hint ? `<div class="hint">${o.hint}</div>` : ''}
             <div class="err"></div>
@@ -456,11 +581,48 @@
     const money = (model, val, o = {}) => `<input type="text" inputmode="numeric" class="form-control" data-model="${model}" data-fmt="money" value="${val ? Number(val).toLocaleString('hu-HU') : ''}" placeholder="${esc(o.ph || '')}">`;
     const area = (model, val, rows, ph) => `<textarea class="form-control" rows="${rows}" data-model="${model}" placeholder="${esc(ph || '')}">${esc(val)}</textarea>`;
     const timeInput = (model, val) => `<input type="time" class="form-control" data-model="${model}" value="${esc(val || '')}">`;
-    const switchRow = (model, val, label) => `
-        <label class="form-check form-switch mb-2">
-            <input class="form-check-input" type="checkbox" data-model="${model}" ${val ? 'checked' : ''}>
-            <span class="form-check-label">${label}</span>
-        </label>`;
+    const switchRow = (model, val, label, info) => `
+        <div class="d-flex align-items-center gap-1 mb-2">
+            <label class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" data-model="${model}" ${val ? 'checked' : ''}>
+                <span class="form-check-label">${label}</span>
+            </label>${info ? tip(info) : ''}
+        </div>`;
+
+    // Egyetlen, a <body>-ra tett buborék — a görgethető lépés-doboz és a modal sem vágja le.
+    function tipBubble() {
+        const bubble = document.createElement('div');
+        bubble.className = 'wiz-tip';
+        bubble.setAttribute('role', 'tooltip');
+        document.body.appendChild(bubble);
+        let owner = null;
+        const show = el => {
+            owner = el;
+            bubble.textContent = el.dataset.tip;
+            bubble.classList.add('show');
+            const r = el.getBoundingClientRect();
+            const b = bubble.getBoundingClientRect();
+            const left = Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), window.innerWidth - b.width - 8);
+            const above = r.top - b.height - 8;
+            bubble.style.left = left + 'px';
+            bubble.style.top = (above > 8 ? above : r.bottom + 8) + 'px';
+        };
+        const hide = () => { owner = null; bubble.classList.remove('show'); };
+        document.addEventListener('mouseover', e => { const el = e.target.closest('.wiz-info'); if (el && el !== owner) show(el); });
+        document.addEventListener('mouseout', e => { if (owner && e.target.closest('.wiz-info') === owner && !owner.contains(e.relatedTarget)) hide(); });
+        document.addEventListener('focusin', e => { const el = e.target.closest('.wiz-info'); el ? show(el) : hide(); });
+        // Érintőképernyőn kattintásra nyílik, máshova koppintva zárul; a csempén / címkén
+        // belüli ikonra kattintás ne pipáljon be semmit.
+        document.addEventListener('click', e => {
+            const el = e.target.closest('.wiz-info');
+            if (!el) { if (owner) hide(); return; }
+            e.preventDefault();
+            e.stopPropagation();
+            show(el);
+        }, true);
+        document.addEventListener('scroll', hide, true);
+    }
+    tipBubble();
 
     // Flags-csempék (étkezés, feltételek) — az elem maga kezeli a flag-összegzést.
     function flagChecks(items, value, onChange, noneToggle) {
@@ -470,7 +632,7 @@
             const on = it.v === 0 ? value === 0 : (value & it.v) !== 0;
             const lbl = document.createElement('label');
             lbl.className = 'wiz-check' + (on ? ' on' : '');
-            lbl.innerHTML = `${esc(it.name)} <span class="tick">✓</span>`;
+            lbl.innerHTML = `${esc(it.name)}${it.info ? tip(it.info) : ''} <span class="tick">✓</span>`;
             lbl.onclick = e => {
                 e.preventDefault();
                 if (it.v === 0 && noneToggle) value = 0;
@@ -584,7 +746,7 @@
                 const json = await res.json();
                 if (json.ok) {
                     json.photos.forEach(p => photos.push({ id: p.id, url: p.url, isCover: !!p.isCover }));
-                    setSave('saved'); render(); renderPreview();
+                    setSave('saved'); render(); renderPreview(); schedulePreviewReload();
                 } else setSave('error');
             } catch { setSave('error'); }
         };
@@ -705,21 +867,30 @@
         // 2. Alapadatok
         basics(box) {
             box.innerHTML =
-                field('A szállás neve', text('name', S.name, { ph: 'pl. Panoráma Vendégház' }), { req: true, key: 'name' }) +
-                field('Rövid leírás', area('shortDescription', S.shortDescription, 3, 'Egy-két mondatos ajánló, amely a kereső kártyáin jelenik meg.'), { hint: 'Legfeljebb 500 karakter.' });
+                field('A szállás neve', text('name', S.name, { ph: 'pl. Panoráma Vendégház' }), {
+                    req: true, key: 'name',
+                    info: 'A szállás vendégeknek szóló neve. Legyen rövid és megkülönböztethető. Jó, ha szerepel benne a település vagy valami jellegzetes (pl. „Tóparti Vendégház Siófok”).'
+                }) +
+                field('Rövid leírás', area('shortDescription', S.shortDescription, 3, 'Egy-két mondatos ajánló, amely a kereső kártyáin jelenik meg.'), {
+                    hint: 'Legfeljebb 500 karakter — a keresőkártyán kb. az első 180 látszik.',
+                    info: 'Egy-két mondatos, figyelemfelkeltő ajánló: mitől különleges a szállás? (kilátás, Balaton-part, jakuzzi...). A részletes bemutatást az 5. lépésben adhatod meg.'
+                });
         },
 
         // 3. Cím
         address(box) {
             box.innerHTML =
                 field('Cím keresése a Google-lel', `<div id="geoSearch"></div>`,
-                    { hint: 'Kezdd el gépelni a szállás címét (vagy a nevét) — a javaslatból választva az alábbi mezőket automatikusan kitöltjük.' }) +
+                    { hint: 'Kezdd el gépelni a szállás címét (vagy a nevét) — a javaslatból választva az alábbi mezőket automatikusan kitöltjük.',
+                      info: 'A Google címjavaslatából választva az ország, irányítószám, város, utca és házszám mező kitöltődik, a térképen pedig a tű a szállásra ugrik.' }) +
                 `<div class="row">
                 <div class="col-md-6">${field('Ország', text('country', S.country), { req: true })}</div>
                 <div class="col-md-2">${field('Irányítószám', text('zip', S.zip, { ph: '8637' }), { req: true, key: 'zip' })}</div>
-                <div class="col-md-4">${field('Város', text('city', S.city, { ph: 'Balatonőszöd' }), { req: true, key: 'city' })}</div>
+                <div class="col-md-4">${field('Város', text('city', S.city, { ph: 'Balatonőszöd' }), { req: true, key: 'city',
+                    info: 'A település alapján találják meg a vendégek a szállást a keresőben (pl. a „Siófok” keresésre).' })}</div>
                 <div class="col-md-8">${field('Utca', text('street', S.street, { ph: 'Petőfi Sándor utca' }), { req: true, key: 'street' })}</div>
-                <div class="col-md-4">${field('Házszám', text('houseNumber', S.houseNumber, { ph: '12.' }))}</div>
+                <div class="col-md-4">${field('Házszám', text('houseNumber', S.houseNumber, { ph: '12.' }), {
+                    info: 'A pontos cím alapján navigál ide a vendég — ellenőrizd, hogy a tű is a jó helyen áll a térképen.' })}</div>
             </div>
             <div class="wiz-geo">
                 <div class="wiz-geo-bar">
@@ -744,26 +915,33 @@
         host(box) {
             const hosts = B.hosts || [];
             box.innerHTML = `<div class="hint mb-3">💡 A vendéglátó egységeket előre is felveheted a <a href="/HostUnits" target="_blank">Vendéglátó egységek</a> oldalon — itt már csak ki kell választani, és szükség esetén ennél a szálláshelynél felülírhatod az adatokat.</div>` +
-                field('Meglévő vendéglátó egység kiválasztása',
+                field('Meglévő vendéglátó egység kiválasztása' + tip('A vendéglátó egység az a cég vagy magánszemély, aki a szállást hivatalosan üzemelteti. Egy egység több szálláshelyhez is tartozhat — elég egyszer felvenni, utána itt csak kiválasztod.'),
                 `<div class="d-flex gap-2 align-items-start">` +
                 `<select class="form-select" id="hostPick"><option value="">— Új vendéglátó egység —</option>
                  ${hosts.map(h => `<option value="${h.id}" ${S.host.id === h.id ? 'selected' : ''}>${esc(h.officialName)}</option>`).join('')}</select>` +
                 `<button type="button" class="btn btn-outline-secondary text-nowrap" id="hostRefresh" title="Ha közben egy másik lapon vetted fel az új egységet, itt frissítheted a listát">🔄 Frissítés</button>` +
                 `</div>`) +
                 `<div class="row">
-                <div class="col-md-8">${field('Hivatalos név', text('host.officialName', S.host.officialName, { ph: 'pl. Kiss Vendéglátó Kft.' }), { req: true, key: 'officialName' })}</div>
-                <div class="col-md-4">${field('Adószám', text('host.taxNumber', S.host.taxNumber, { ph: '12345678-1-42' }))}</div>
-                <div class="col-md-8">${field('Üzemeltető neve', text('host.operatorName', S.host.operatorName))}</div>
-                <div class="col-md-4">${field('Bankszámlaszám', text('host.bankAccount', S.host.bankAccount, { ph: '11700000-12345678' }))}</div>
+                <div class="col-md-8">${field('Hivatalos név', text('host.officialName', S.host.officialName, { ph: 'pl. Kiss Vendéglátó Kft.' }), { req: true, key: 'officialName',
+                    info: 'A cégnév vagy a magánszállásadó neve, ahogy a számlákon és a hatósági nyilvántartásban szerepel.' })}</div>
+                <div class="col-md-4">${field('Adószám', text('host.taxNumber', S.host.taxNumber, { ph: '12345678-1-42' }), {
+                    info: 'Cég vagy egyéni vállalkozó esetén az adószám; magánszállásadónál az adóazonosító jel. Az NTAK-hoz kötelező.' })}</div>
+                <div class="col-md-8">${field('Üzemeltető neve', text('host.operatorName', S.host.operatorName), {
+                    info: 'Csak akkor töltsd ki, ha a szállást nem a fenti hivatalos név alatt szereplő tulajdonos üzemelteti (pl. egy kezelő cég).' })}</div>
+                <div class="col-md-4">${field('Bankszámlaszám', text('host.bankAccount', S.host.bankAccount, { ph: '11700000-12345678' }), {
+                    info: 'Erre a számlára utalhatnak a vendégek (előleg, szállásdíj).' })}</div>
                 </div>
                 <div class="wiz-section"><h3>🇭🇺 NTAK adatok</h3>
                 <div class="row">
-                <div class="col-md-4">${field('NTAK regisztrációs szám', text('host.ntakRegNumber', S.host.ntakRegNumber, { ph: 'MA12345678' }))}</div>
+                <div class="col-md-4">${field('NTAK regisztrációs szám', text('host.ntakRegNumber', S.host.ntakRegNumber, { ph: 'MA12345678' }), {
+                    info: 'A szálláshely NTAK-regisztrációs száma (magánszálláshelynél pl. MA12345678). Az önkormányzati bejelentés után kapod meg.' })}</div>
                 <div class="col-md-4">${field('Szálláshely típusa (NTAK)', `<select class="form-select" data-model="host.ntakAccommodationType">
-                    ${['', 'Magánszálláshely', 'Egyéb szálláshely', 'Panzió', 'Hotel', 'Közösségi szálláshely'].map(o => `<option ${o === (S.host.ntakAccommodationType || '') ? 'selected' : ''}>${o}</option>`).join('')}</select>`)}</div>
-                <div class="col-md-4">${field('Kategória / minősítés', text('host.ntakCategory', S.host.ntakCategory))}</div>
+                    ${['', 'Magánszálláshely', 'Egyéb szálláshely', 'Panzió', 'Hotel', 'Közösségi szálláshely'].map(o => `<option ${o === (S.host.ntakAccommodationType || '') ? 'selected' : ''}>${o}</option>`).join('')}</select>`, {
+                    info: 'Az a típus, amellyel a szállást az önkormányzatnál / NTAK-ban bejelentetted. Ennek egyeznie kell a hatósági nyilvántartással.' })}</div>
+                <div class="col-md-4">${field('Kategória / minősítés', text('host.ntakCategory', S.host.ntakCategory, { ph: '' }), {
+                    info: 'Ha a szállásnak van hivatalos minősítése (pl. napraforgó vagy csillag), itt add meg. Ha nincs, hagyd üresen.' })}</div>
                 </div></div>
-                <div class="wiz-section"><h3>👤 Kapcsolattartó</h3>
+                <div class="wiz-section"><h3>👤 Kapcsolattartó ${tip('Adminisztratív kapcsolattartó (pl. hatósági vagy számlázási ügyekhez). A vendégeknek szóló elérhetőséget a Leírás lépésben adhatod meg.')}</h3>
                 <div class="row">
                 <div class="col-md-4">${field('Név', text('host.contactName', S.host.contactName))}</div>
                 <div class="col-md-4">${field('Email', text('host.email', S.host.email, { ph: 'info@szallas.hu' }))}</div>
@@ -790,8 +968,9 @@
         // 5. Leírás
         desc(box) {
             box.innerHTML =
-                field('Hosszú leírás', area('description', S.description, 9, 'Mutasd be részletesen a szállást, a környezetét, a szolgáltatásokat és a vendégek számára fontos tudnivalókat.')) +
-                `<div class="wiz-section"><h3>📞 Kapcsolattartási adatok (a vendégek felé)</h3>
+                field('Hosszú leírás', area('description', S.description, 9, 'Mutasd be részletesen a szállást, a környezetét, a szolgáltatásokat és a vendégek számára fontos tudnivalókat.'), {
+                    info: 'Részletes bemutatás: elrendezés, hangulat, környék és programok, parkolás, megközelítés. Entert ütve bekezdésekre tagolhatod — a sortörések megmaradnak.' }) +
+                `<div class="wiz-section"><h3>📞 Kapcsolattartási adatok (a vendégek felé) ${tip('Ezen az elérhetőségen kereshetnek a vendégek foglalás előtt és után is. Ha a telefon és az e-mail is üres, a kapcsolat-doboz nem jelenik meg.')}</h3>
                 <div class="row">
                 <div class="col-md-4">${field('Kapcsolattartó neve', text('contactName', S.contactName))}</div>
                 <div class="col-md-4">${field('Email', text('contactEmail', S.contactEmail))}</div>
@@ -801,7 +980,7 @@
 
         // 6. Képek
         photos(box) {
-            box.innerHTML = `<h3 class="mt-0">A szálláshely galériája</h3>
+            box.innerHTML = `<h3 class="mt-0">A szálláshely galériája ${tip('Tölts fel legalább 5 jó minőségű, fekvő tájolású képet (min. 1200 px széles). Az első kép a borítókép — legyen a legjobb külső vagy jellemző fotó.')}</h3>
                 <div class="hint mb-2">Az első vagy a ★-gal kijelölt kép lesz a borítókép. A sorrendet húzással módosíthatod.</div>
                 <div id="propPhotos"></div>`;
             photoManager(box.querySelector('#propPhotos'), 'property', S.photos, { cover: true });
@@ -842,7 +1021,7 @@
             }
             const prices = document.createElement('div');
             prices.className = 'wiz-section';
-            prices.innerHTML = `<h3>💰 Étkezés-árak (${currSuffix()} / fő / éj)</h3>
+            prices.innerHTML = `<h3>💰 Étkezés-árak (${currSuffix()} / fő / éj) ${tip('Az összeg vendégenként és éjszakánként adódik a szoba árához. Példa: 3 000 Ft reggeli, 2 fő, 3 éj = 18 000 Ft felár.')}</h3>
                 <div class="hint mb-2">A vendég a szobát minden bepipált étkezéssel külön sorban látja — az itt megadott felár a szoba fő/éj árához adódik hozzá. Üresen hagyva az étkezés ingyenes (az árban benne van).</div>
                 <div class="row">
                     <div class="col-md-4">${field('Reggeli', money('mealPrices.1', S.mealPrices[1], { ph: 'ingyenes' }))}</div>
@@ -854,7 +1033,7 @@
 
         // 9. A szálláshely szolgáltatásai (szoba-szintűek a Szobák lépésben)
         amenities(box) {
-            box.innerHTML = '';
+            box.innerHTML = `<div class="hint mb-3">Csak azt jelöld, ami minden vendég számára elérhető — a keresőben szűrni is lehet ezekre.</div>`;
             // Több szobás szállásnál a szoba-szintű elemeket a szobakártyán kínáljuk;
             // egy-egységes szállásnál minden itt választható.
             const pool = isMulti() ? CAT.amenities.filter(a => a.scope !== 1) : CAT.amenities;
@@ -903,6 +1082,7 @@
         // 10. Feltételek (egységenként) + feltétel-felárak + házirend
         conditions(box) {
             box.innerHTML = '';
+            box.appendChild(renderBookingMode());
             S.units.forEach((u, i) => {
                 const card = document.createElement('div');
                 card.className = S.units.length > 1 ? 'wiz-item-card' : '';
@@ -921,7 +1101,7 @@
             const prices = document.createElement('div');
             prices.className = 'wiz-section';
             const renderPrices = () => {
-                prices.innerHTML = `<h3>💰 Feltétel-felárak</h3>
+                prices.innerHTML = `<h3>💰 Feltétel-felárak ${tip('Példa: a „Teljes visszatérítés” +10%, a „Nem visszatéríthető” ingyenes. Így a vendég két sort lát: a rugalmasabbat drágábban, a nem visszatéríthetőt olcsóbban.')}</h3>
                     <div class="hint mb-2">Üresen hagyva a feltétel ingyenes — minden foglalási kombinációban benne van. Ha felárat adsz meg, a vendég külön sorban látja a szobát ezzel a feltétellel és nélküle is. A felár lehet a szállás árának %-a, vagy fix összeg ${currSuffix()}/fő/éj — ez minden vendégre és minden éjszakára rászámolódik.</div>
                     <div class="row">
                         ${CONDS.map(c => {
@@ -947,9 +1127,10 @@
             };
             renderPrices();
             box.appendChild(prices);
+            box.appendChild(renderCancellationTiers());
             const rules = document.createElement('div');
             rules.className = 'wiz-section';
-            rules.innerHTML = `<h3>📜 Házirend / szabályzatok</h3>` +
+            rules.innerHTML = `<h3>📜 Házirend / szabályzatok ${tip('Írd le pontosan: lemondási határidők és visszatérítés mértéke, dohányzás, háziállat, csendes órák, kaució, bulik. Minden, amit a vendégnek el kell fogadnia.')}</h3>` +
                 field('', area('houseRules', S.houseRules, 6, 'Pl. dohányzás, háziállat, csendes órák, kaució, party tilalom...'), { cls: 'mb-0' });
             box.appendChild(rules);
         },
@@ -958,11 +1139,15 @@
         times(box) {
             box.innerHTML = `<div class="row">
                 <div class="col-md-6"><div class="wiz-item-card"><div class="item-head"><span class="title"><span class="ico">🔑</span>Check-in (érkezés)</span></div>
-                    <div class="row"><div class="col-6">${field('Ettől', timeInput('checkInFrom', S.checkInFrom))}</div>
-                    <div class="col-6">${field('Eddig', timeInput('checkInTo', S.checkInTo))}</div></div></div></div>
+                    <div class="row"><div class="col-6">${field('Ettől', timeInput('checkInFrom', S.checkInFrom), {
+                        info: 'A legkorábbi érkezési időpont — ekkorra legyen kész a takarítás.' })}</div>
+                    <div class="col-6">${field('Eddig', timeInput('checkInTo', S.checkInTo), {
+                        info: 'A legkésőbbi érkezési időpont. Ha ennél később érkezne a vendég, előre egyeztetnie kell.' })}</div></div></div></div>
                 <div class="col-md-6"><div class="wiz-item-card"><div class="item-head"><span class="title"><span class="ico">🚪</span>Check-out (távozás)</span></div>
-                    <div class="row"><div class="col-6">${field('Ettől', timeInput('checkOutFrom', S.checkOutFrom))}</div>
-                    <div class="col-6">${field('Eddig', timeInput('checkOutTo', S.checkOutTo))}</div></div></div></div>
+                    <div class="row"><div class="col-6">${field('Ettől', timeInput('checkOutFrom', S.checkOutFrom), {
+                        info: 'A legkorábbi távozási időpont (pl. ha reggel még nem adható le a kulcs).' })}</div>
+                    <div class="col-6">${field('Eddig', timeInput('checkOutTo', S.checkOutTo), {
+                        info: 'Eddig kell elhagynia a vendégnek a szállást. Ehhez igazodik a távozás utáni takarítás.' })}</div></div></div></div>
             </div>`;
         },
 
@@ -971,7 +1156,8 @@
             box.innerHTML = `<div class="row">
                 <div class="col-md-6"><div class="wiz-item-card"><div class="item-head"><span class="title"><span class="ico">🧹</span>Mikor és meddig</span></div>
                     ${field('Takarítás időtartama (perc)', num('cleaningMinutes', S.cleaningMinutes, { min: 0 }),
-                        { hint: 'Ennyi időre blokkol a naptár. Egy-egy szobánál ez felülbírálható a Szobák oldalon.' })}
+                        { hint: 'Ennyi időre blokkol a naptár. Egy-egy szobánál ez felülbírálható a Szobák oldalon.',
+                          info: 'Egy takarítás hossza. A naptár erre az időre foglaltnak tekinti a szobát a vendégváltás körül.' })}
                     <div class="wiz-season-chips mb-3">${[60, 90, 120, 180, 240].map(m => `<button type="button" class="wiz-chip" data-m="${m}">${m} perc</button>`).join('')}</div>
                     ${field('Mikor takarítsanak?', `<select class="form-select" data-model="cleaningTiming">
                         <option value="0" ${+S.cleaningTiming === 0 ? 'selected' : ''}>A vendég érkezése ELŐTT</option>
@@ -985,7 +1171,8 @@
                     <div class="row"><div class="col-6">${field('Telefonszám', text('cleanerPhone', S.cleanerPhone))}</div>
                     <div class="col-6">${field('E-mail cím', text('cleanerEmail', S.cleanerEmail, { ph: 'takarito@pelda.hu' }))}</div></div>
                     ${field('Emlékeztető email ennyi perccel előtte', num('cleanerNotifyMinutesBefore', S.cleanerNotifyMinutesBefore, { min: 0 }),
-                        { hint: 'A takarítás kezdete előtt ennyivel megy ki a levél a fenti címre, benne a takarítói naptár linkjével. 0 = ne menjen levél.' })}
+                        { hint: 'A takarítás kezdete előtt ennyivel megy ki a levél a fenti címre, benne a takarítói naptár linkjével. 0 = ne menjen levél.',
+                          info: 'Pl. 120 = a takarítás kezdete előtt 2 órával kap levelet a takarító. Egy nappal előtte: 1440.' })}
                 </div></div>
             </div>`;
 
@@ -1027,10 +1214,10 @@
 
         // 14. Árak
         rates(box) {
-            box.innerHTML = `<div class="wiz-section" style="margin-top:0;"><h3>💱 Pénznem</h3>
+            box.innerHTML = `<div class="wiz-section" style="margin-top:0;"><h3>💱 Pénznem ${tip('Minden ár ebben a pénznemben értendő. Ha később váltasz, a megadott összegeket nem számoljuk át!')}</h3>
                 <div class="hint mb-2">Ezen a pénznemen add meg az árszabályokat, az étkezés- és feltétel-felárakat, valamint az IFA összegét — ez jelenik meg a vendégoldalon is.</div>
                 <div class="wiz-checks" id="currPicker"></div></div>
-                <h3>📅 Árszabályok</h3>
+                <h3>📅 Árszabályok ${tip('Egy árszabály = időszak + a hét napjai + létszámonkénti ár + feltételek (min. éjszaka, előfoglalás). Kezdd egy egész évre szóló alapárral, majd vegyél fel rövidebb szezonális szabályokat (pl. nyár, ünnepek) — a rövidebb időszakú szabály felülírja az alapárat.')}</h3>
                 <div class="hint mb-2">Mindig a napra illeszkedő legrövidebb (legszűkebb) időszakú szabály ára érvényesül. Árszabály nélkül a szállás nem foglalható.</div>
                 <div id="planTableWrap"></div>
                 <button type="button" class="wiz-add-btn" id="addPlan">+ Új árszabály létrehozása</button>
@@ -1069,6 +1256,7 @@
         summary(box) { renderSummary(box); }
     };
 
+    const BEDS_INFO = 'A férőhely az ágyakból számolódik (egyszemélyes ágy = 1 fő, franciaágy = 2 fő...). A vendég ennél több főre nem foglalhat — a kiságy és a pótágy nem számít bele.';
     const debouncedRoomSave = debounce(() => saveRooms(), 1100);
     const debouncedAmenitySave = debounce(() => SAVE.amenities(), 900);
     const spaceLabel = t => (CAT.spaceTypes.find(x => x.value === +t) || {}).label || 'Helyiség';
@@ -1078,11 +1266,14 @@
         const u = S.units[0];
         if (!u) { box.innerHTML = '<div class="hint">Előbb válassz szállástípust.</div>'; return; }
         box.innerHTML = `<div class="row">
-            <div class="col-md-4">${field('Alapterület (m²)', num('units.0.sizeSqm', u.sizeSqm, { min: 0, step: '0.5' }))}</div>
-            <div class="col-md-8">${field('Rövid ajánló az egységről', text('units.0.shortDescription', u.shortDescription, { ph: 'pl. Tágas, világos apartman panorámás terasszal' }))}</div>
+            <div class="col-md-4">${field('Alapterület (m²)', num('units.0.sizeSqm', u.sizeSqm, { min: 0, step: '0.5' }), {
+                info: 'A foglalható egység teljes alapterülete négyzetméterben.' })}</div>
+            <div class="col-md-8">${field('Rövid ajánló az egységről', text('units.0.shortDescription', u.shortDescription, { ph: 'pl. Tágas, világos apartman panorámás terasszal' }), {
+                info: 'Egy mondat az egységről.' })}</div>
             </div>` +
-            field('Az egység leírása', area('units.0.description', u.description, 5, 'Írd le a beosztást, hangulatot, kilátást...')) +
-            `<div class="wiz-section"><h3>🛏️ Ágyak</h3>
+            field('Az egység leírása', area('units.0.description', u.description, 5, 'Írd le a beosztást, hangulatot, kilátást...'), {
+                info: 'Az egység beosztása, hangulata, kilátása.' }) +
+            `<div class="wiz-section"><h3>🛏️ Ágyak ${tip(BEDS_INFO)}</h3>
             <div class="hint mb-2">A férőhelyet az ágyakból számoljuk automatikusan.</div>
             <div id="singleBeds"></div></div>
             <div class="wiz-section"><h3>👶 Kiságy és pótágy</h3>${extraBedHtml(0, u)}</div>
@@ -1096,7 +1287,9 @@
 
     function extraBedHtml(i, u) {
         return `<div class="row align-items-end">
-            <div class="col-md-4">${field('Hány kiságy helyezhető el?', num(`units.${i}.extraCotCount`, u.extraCotCount, { min: 0 }), { hint: '0 = nem kiságyazható' })}</div>
+            <div class="col-md-4">${field('Hány kiságy helyezhető el?', num(`units.${i}.extraCotCount`, u.extraCotCount, { min: 0 }), {
+                hint: '0 = nem kiságyazható',
+                info: 'Hány babaágyat (kiságyat) tudsz betenni. A kiságy a férőhelyet nem növeli. A vendégoldalon csak akkor jelenik meg, ha az Árak lépésben megadod az ingyenes gyermek-korhatárt.' })}</div>
             <div class="col-md-4">${switchRow(`units.${i}.extraBedAllowed`, u.extraBedAllowed, 'Pótágy elhelyezhető')}</div>
         </div>`;
     }
@@ -1138,13 +1331,15 @@
                 <div class="col-md-4">${field('Típus', `<select class="form-select" data-model="units.0.spaces.${i}.type">
                     ${CAT.spaceTypes.map(t => `<option value="${t.value}" ${+sp.type === t.value ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`)}</div>
                 <div class="col-md-4">${field('Név', text(`units.0.spaces.${i}.name`, sp.name, { ph: spaceLabel(sp.type) }))}</div>
-                <div class="col-md-2">${field('Darab', num(`units.0.spaces.${i}.count`, sp.count, { min: 1 }))}</div>
+                <div class="col-md-2">${field('Darab', num(`units.0.spaces.${i}.count`, sp.count, { min: 1 }), {
+                    info: 'Ha több egyforma helyiség van (pl. 2 egyforma hálószoba), elég egyszer felvenni és itt megadni a darabszámot.' })}</div>
                 <div class="col-md-2">${field('Alapterület (m²)', num(`units.0.spaces.${i}.areaSqm`, sp.areaSqm, { min: 0, step: '0.5' }))}</div>
             </div>
             ${field('Rövid leírás', text(`units.0.spaces.${i}.description`, sp.description || ''))}
-            <h3>🛏️ Ágyak a helyiségben</h3>
+            <h3>🛏️ Ágyak a helyiségben ${tip(BEDS_INFO)}</h3>
             <div class="bedbox"></div>
-            <div class="row mt-2"><div class="col-md-4">${field('Férőhely kézzel (ha nincs ágy megadva)', num(`units.0.spaces.${i}.capacity`, sp.capacity, { min: 0 }))}</div></div>
+            <div class="row mt-2"><div class="col-md-4">${field('Férőhely kézzel (ha nincs ágy megadva)', num(`units.0.spaces.${i}.capacity`, sp.capacity, { min: 0 }), {
+                    info: 'Csak akkor számít, ha a helyiséghez nem adtál meg ágyat (pl. kanapé, amin aludni lehet). Ha van ágy, a férőhely az ágyakból számolódik.' })}</div></div>
             <h3>📸 Képek</h3><div class="photobox"></div>`;
         card.querySelector('.del').onclick = () => { u.spaces.splice(i, 1); rerender(); saveRooms(); };
         bedEditor(card.querySelector('.bedbox'), sp.beds, () => { renderPreview(); debouncedRoomSave(); });
@@ -1192,6 +1387,19 @@
         };
     }
 
+    /// A szobaszám-lista elemszáma (a szerveroldali RoomUnits.Parse egyszerűsített tükre):
+    /// vessző/pontosvessző/sortörés választ el, a „101-108” forma tartományt jelent.
+    function countRoomNumbers(value) {
+        const seen = new Set();
+        String(value || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean).forEach(tok => {
+            const m = tok.match(/^(\d+)\s*-\s*(\d+)$/);
+            if (m && +m[2] >= +m[1] && +m[2] - +m[1] < 500) {
+                for (let n = +m[1]; n <= +m[2]; n++) seen.add(String(n));
+            } else seen.add(tok.toLowerCase());
+        });
+        return seen.size;
+    }
+
     function roomCard(u, i, rerender) {
         const card = document.createElement('div');
         card.className = 'wiz-item-card';
@@ -1200,22 +1408,32 @@
                 <button type="button" class="btn btn-sm btn-outline-secondary duplicate">Duplikálás</button>
                 ${S.units.length > 1 ? '<button type="button" class="btn btn-sm btn-outline-danger del">Törlés</button>' : ''}
             </div>
-            <div class="row">
-                <div class="col-md-6">${field('Szoba neve', text(`units.${i}.name`, u.name, { ph: 'pl. Levendula szoba' }), { req: true })}</div>
-                <div class="col-md-3">${field('Ebből ennyi van (készlet)', num(`units.${i}.unitCount`, u.unitCount, { min: 1 }))}</div>
-                <div class="col-md-3">${field('Szobaméret (m²)', num(`units.${i}.sizeSqm`, u.sizeSqm, { min: 0, step: '0.5' }))}</div>
+            <div class="row align-items-end">
+                <div class="col-md-6">${field('Szoba neve', text(`units.${i}.name`, u.name, { ph: 'pl. Levendula szoba' }), { req: true,
+                    info: 'A szoba vagy szobatípus neve, ahogy a vendég látja (pl. „Kétágyas szoba erkéllyel”, „Levendula szoba”).' })}</div>
+                <div class="col-md-3">${field('Hány ilyen szoba van?', num(`units.${i}.unitCount`, u.unitCount, { min: 1 }), {
+                    info: 'Ha több egyforma szobád van (pl. 3 db kétágyas), elég egyszer felvenni és itt megadni a darabszámot — a rendszer ennyi foglalást enged egy időre ebből a szobából. Ha szobaszámokat adsz meg, a darabszám azokból adódik.' })}</div>
+                <div class="col-md-3">${field('Szobaméret (m²)', num(`units.${i}.sizeSqm`, u.sizeSqm, { min: 0, step: '0.5' }), {
+                    info: 'A szoba alapterülete négyzetméterben.' })}</div>
             </div>
-            ${field('Rövid leírás', text(`units.${i}.shortDescription`, u.shortDescription))}
-            ${field('Leírás', area(`units.${i}.description`, u.description, 3, ''))}
+            ${field(`Szobaszámok${S.type === 6 ? '' : ' <span class="text-muted fw-normal">(nem kötelező)</span>'}`,
+                text(`units.${i}.roomNumbers`, u.roomNumbers, { ph: 'pl. 101-108, 201, 202' }), {
+                key: `rooms.${i}.roomNumbers`,
+                hint: '<span class="room-numbers-hint"></span>',
+                info: 'Az ebbe a típusba tartozó konkrét szobák, vesszővel elválasztva; a „101-108” forma a teljes tartományt jelenti. Megadásuk esetén a darabszám a szobák száma lesz, a foglalásokhoz pedig a naptárban szobát rendelhetsz (jóváhagyáskor automatikusan kioszt egy szabadot). A vendég a szobaszámot nem látja.' })}
+            ${field('Rövid leírás', text(`units.${i}.shortDescription`, u.shortDescription), {
+                info: 'Egy mondat a szobáról.' })}
+            ${field('Leírás', area(`units.${i}.description`, u.description, 3, ''), {
+                info: 'A szoba részletes leírása.' })}
             <div class="d-flex flex-wrap gap-4">
                 ${switchRow(`units.${i}.hasPrivateBathroom`, u.hasPrivateBathroom, 'Saját fürdőszoba')}
                 ${switchRow(`units.${i}.hasPrivateWc`, u.hasPrivateWc, 'Saját WC')}
                 ${switchRow(`units.${i}.hasBalcony`, u.hasBalcony, 'Saját erkély')}
             </div>
             ${extraBedHtml(i, u)}
-            <h3>🛏️ Ágyak</h3><div class="bedbox"></div>
-            <h3>✨ A szoba felszereltsége</h3><div class="amenbox wiz-checks"></div>
-            <h3>📸 A szoba képei</h3><div class="photobox"></div>`;
+            <h3>🛏️ Ágyak ${tip(BEDS_INFO)}</h3><div class="bedbox"></div>
+            <h3>✨ A szoba felszereltsége ${tip('Ami ebben a szobában van (TV, hűtő, légkondi...). A teljes szállásra érvényes szolgáltatásokat a Szolgáltatás lépésben adhatod meg.')}</h3><div class="amenbox wiz-checks"></div>
+            <h3>📸 A szoba képei ${tip('A szoba saját képei. Az első kép lesz a szobasor bélyegképe.')}</h3><div class="photobox"></div>`;
         card.querySelector('.duplicate').onclick = () => {
             S.units.splice(i + 1, 0, newRoom(u));
             rerender();
@@ -1226,6 +1444,18 @@
             if (!confirm(`Biztosan törlöd: ${u.name || 'szoba'}?`)) return;
             S.units.splice(i, 1); rerender(); saveRooms();
         };
+        // Szobaszámok: élő darabszám-visszajelzés; megadásuk esetén a darabszám-mező csak olvasható.
+        const rnInput = card.querySelector(`[data-model="units.${i}.roomNumbers"]`);
+        const ucInput = card.querySelector(`[data-model="units.${i}.unitCount"]`);
+        const rnHint = card.querySelector('.room-numbers-hint');
+        const syncRoomNumbers = () => {
+            const count = countRoomNumbers(rnInput.value);
+            ucInput.readOnly = count > 0;
+            rnHint.textContent = count > 0 ? `${count} szoba — a darabszám ebből adódik.` : '';
+            if (count > 0 && +u.unitCount !== count) { u.unitCount = count; ucInput.value = count; }
+        };
+        rnInput.addEventListener('input', syncRoomNumbers);
+        syncRoomNumbers();
         bedEditor(card.querySelector('.bedbox'), u.beds, () => { renderPreview(); debouncedRoomSave(); });
         const amen = card.querySelector('.amenbox');
         // Csak a szoba-szintű (vagy mindkét szinten értelmezhető) szolgáltatások.
@@ -1432,23 +1662,30 @@
                         <div class="col-md-4">${field('Záró dátum', `<input type="date" class="form-control" id="rpEnd" value="${draft.endDate || ''}">`)}</div>
                     </div>
                     <div class="row align-items-end">
-                        <div class="col-md-3">${field('Min. éjszaka', `<input type="number" min="1" class="form-control" id="rpMinNights" value="${draft.minNights ?? 1}">`)}</div>
-                        <div class="col-md-3">${field('Max. éjszaka', `<input type="number" min="1" class="form-control" id="rpMaxNights" value="${draft.maxNights ?? ''}" placeholder="—">`)}</div>
-                        <div class="col-md-3">${field('Min. előfoglalás (nap)', `<input type="number" min="0" class="form-control" id="rpMinLead" value="${draft.minLeadDays ?? 0}">`)}</div>
-                        <div class="col-md-3">${field('Max. előfoglalás (nap)', `<input type="number" min="1" class="form-control" id="rpMaxLead" value="${draft.maxLeadDays ?? ''}" placeholder="—">`)}</div>
+                        <div class="col-md-3">${field('Min. éjszaka', `<input type="number" min="1" class="form-control" id="rpMinNights" value="${draft.minNights ?? 1}">`, {
+                            info: 'Ennél rövidebb tartózkodást nem lehet foglalni erre az időszakra (pl. nyáron min. 3 éj).' })}</div>
+                        <div class="col-md-3">${field('Max. éjszaka', `<input type="number" min="1" class="form-control" id="rpMaxNights" value="${draft.maxNights ?? ''}" placeholder="—">`, {
+                            info: 'Ennél hosszabb tartózkodás nem foglalható. Üresen hagyva nincs felső határ.' })}</div>
+                        <div class="col-md-3">${field('Min. előfoglalás (nap)', `<input type="number" min="0" class="form-control" id="rpMinLead" value="${draft.minLeadDays ?? 0}">`, {
+                            info: 'Legalább ennyi nappal az érkezés előtt kell foglalni. 0 = akár aznapra is foglalható; 1 = legkésőbb előző nap.' })}</div>
+                        <div class="col-md-3">${field('Max. előfoglalás (nap)', `<input type="number" min="1" class="form-control" id="rpMaxLead" value="${draft.maxLeadDays ?? ''}" placeholder="—">`, {
+                            info: 'Legfeljebb ennyi nappal előre lehet foglalni (pl. 30 = last minute ár). Üresen hagyva nincs korlát.' })}</div>
                     </div>
                     <div class="row align-items-end">
-                        <div class="col-md-3">${field('Min. fő', `<input type="number" min="1" class="form-control" id="rpMinOcc" value="${draft.minOccupancy ?? 1}">`)}</div>
-                        <div class="col-md-3">${field('Max. fő', `<input type="number" min="1" class="form-control" id="rpMaxOcc" value="${draft.maxOccupancy ?? 1}">`)}</div>
+                        <div class="col-md-3">${field('Min. fő', `<input type="number" min="1" class="form-control" id="rpMinOcc" value="${draft.minOccupancy ?? 1}">`, {
+                            info: 'A legkisebb létszám, amelyre ez a szabály árat ad. Lent minden létszámhoz külön ár adható.' })}</div>
+                        <div class="col-md-3">${field('Max. fő', `<input type="number" min="1" class="form-control" id="rpMaxOcc" value="${draft.maxOccupancy ?? 1}">`, {
+                            info: 'A legnagyobb létszám. Ne legyen több, mint az ágyakból számolt férőhely.' })}</div>
                         <div class="col-md-6">
                             <label class="form-check mb-3">
                                 <input class="form-check-input" type="checkbox" id="rpGapFill" ${draft.allowGapFill ? 'checked' : ''}>
-                                <span class="form-check-label">Rövidebb foglalás engedélyezése a két foglalás közé szorult napokra</span>
+                                <span class="form-check-label">Rövidebb foglalás engedélyezése a két foglalás közé szorult napokra
+                                ${tip('Ha két foglalás közé pl. 2 szabad éj szorul, de a minimum 3 éj, ezeket a napokat így mégis el lehet adni. Lent százalékos felárat is adhatsz rá.')}</span>
                             </label>
                         </div>
                     </div>
 
-                    <h3>Mely napokon érvényes ez a szabály?</h3>
+                    <h3>Mely napokon érvényes ez a szabály? ${tip('Az érkezés napja számít. Ü = ünnepnap, Ü−1 = ünnep előtti nap, Ü+1 = ünnep utáni nap. Így pl. a hétvégékre és ünnepekre külön, magasabb árat adhatsz.')}</h3>
                     <div class="rp-day-toggle">
                         ${RULE_DAYS.map(d => `<label class="rp-day-btn${(draft.days & d.flag) ? ' on' : ''}">
                             <input type="checkbox" class="rp-day-check" value="${d.flag}" ${(draft.days & d.flag) ? 'checked' : ''}>
@@ -1542,7 +1779,8 @@
     function childFreeEditor(box) {
         box.innerHTML = `<h3>👶 Gyermekár</h3>
             <div class="row">
-                <div class="col-md-3">${field('Ingyenes életkor-határ (év)', num('freeChildAgeLimit', S.freeChildAgeLimit, { min: 0, max: 17, ph: 'nincs' }), { hint: 'Ez alatti korú gyermek után nem kell szállásdíjat fizetni — a szállás minden egységére (szoba-típusára) érvényes. Üresen hagyva nincs ingyenes kategória.' })}</div>
+                <div class="col-md-3">${field('Ingyenes életkor-határ (év)', num('freeChildAgeLimit', S.freeChildAgeLimit, { min: 0, max: 17, ph: 'nincs' }), { hint: 'Ez alatti korú gyermek után nem kell szállásdíjat fizetni — a szállás minden egységére (szoba-típusára) érvényes. Üresen hagyva nincs ingyenes kategória.',
+                    info: 'Pl. 3 = a 3 év alatti gyermek ingyen alszik (kiságyban vagy a szülőkkel), és nem számít bele a fizetős létszámba.' })}</div>
             </div>`;
     }
 
@@ -1560,7 +1798,8 @@
                     <option value="0" ${+t.mode === 0 ? 'selected' : ''}>${currSuffix()} / fő / éjszaka</option>
                     <option value="1" ${+t.mode === 1 ? 'selected' : ''}>A szállásdíj százaléka</option></select>`)}</div>
                 <div class="col-md-3" id="taxAmountBox">${amountField()}</div>
-                <div class="col-md-3">${field('Mentességi korhatár (év)', num('tax.exemptionAgeLimit', t.exemptionAgeLimit, { min: 0 }), { hint: 'Ez alatt nem kell IFA-t fizetni.' })}</div>
+                <div class="col-md-3">${field('Mentességi korhatár (év)', num('tax.exemptionAgeLimit', t.exemptionAgeLimit, { min: 0 }), { hint: 'Ez alatt nem kell IFA-t fizetni.',
+                    info: 'A 18 év alattiak törvény szerint mentesek az IFA alól — ezt általában nem kell módosítani.' })}</div>
                 <div class="col-md-9">${field('Mentességi okok', text('tax.exemptionReasons', t.exemptionReasons || '', { ph: 'pl. munkavégzés, tanulmányok, gyógykezelés' }))}</div>
             </div>`;
         box.addEventListener('change', e => {
@@ -1639,48 +1878,209 @@
     const ntakReady = () => !!(S.host.officialName && S.host.taxNumber && S.host.ntakRegNumber && S.host.ntakAccommodationType);
 
     // ---------- Élő előnézet ----------
+    // A jobb oldali panelen a szállás VALÓDI vendégoldali oldala fut (foglalas projekt,
+    // /s/{partner}/apartman/{id}) egy aláírt előnézeti kulccsal, így a még nem élesített
+    // szállás is megnyílik — pontosan úgy, ahogy a vendég látja, a partner saját designjával.
+    // Minden sikeres mentés után újratöltjük: a háttérben betöltött második iframe cseréli le
+    // a látszót, így nem villog. Lépésváltáskor a lépéshez tartozó részre ugrunk.
+    // A szobás lépések a szobakártyákra (szobalista) ugranak; ha nincs szabad szoba, a lista
+    // nem renderelődik — ilyenkor a böngésző egyszerűen az oldal tetején marad.
+    const PV_ANCHOR = { address: 'terkep', desc: 'leiras', rooms: 'szobalista', meals: 'szobalista', amenities: 'szolgaltatasok', conditions: 'szobalista', times: 'adatok', rates: 'szobalista' };
+    const PV_WIDTH = { phone: 390, desktop: 1280 };
+    const PV_NOTE = { cleaning: '🔒 A takarítási beállítások nem jelennek meg a vendégoldalon.', host: '🔒 A vendéglátó adataiból csak az NTAK-szám és a típus látszik (a fejlécben).' };
+    const pv = {
+        url: null, expires: 0, disabled: false,
+        mode: localStorage.getItem('wizPreviewMode') === 'desktop' ? 'desktop' : 'phone',
+        frames: [], active: 0, loadTimer: null
+    };
+
+    const activePricedPlans = () => S.plans.filter(p => (p.endDate || '') >= todayIsoDate() && planMinPrice(p) != null);
+
+    // Létszám a mintafoglaláshoz: 2 fő, ha a legkorábbi érvényes árszabály ezt engedi. A dátumot
+    // a vendégoldal választja ki előnézetben (az első szabad, árazott időszak), így a szobák
+    // végösszeggel jelennek meg akkor is, ha a közeli napok már foglaltak.
+    function sampleStay() {
+        const plan = activePricedPlans().sort((a, b) => (a.startDate || '').localeCompare(b.startDate || ''))[0];
+        const adults = plan ? Math.min(Math.max(2, +plan.minOccupancy || 1), +plan.maxOccupancy || 2) : 2;
+        return `&adults=${adults}&children=0`;
+    }
+    const frameSrc = () => {
+        const anchor = PV_ANCHOR[STEPS[current].key];
+        return pv.url + sampleStay() + (anchor ? '#' + anchor : '');
+    };
+
+    async function ensurePreviewUrl() {
+        if (!S.id || pv.disabled) return false;
+        if (pv.url && Date.now() < pv.expires) return true;
+        try {
+            const json = await fetch(`${U.previewUrl}?id=${S.id}`).then(r => r.json());
+            if (!json.url) { pv.disabled = true; return false; }
+            pv.url = json.url;
+            // Fél órával a kulcs lejárata előtt újat kérünk.
+            pv.expires = Date.now() + Math.max(5, (json.expiresInMinutes || 60) - 30) * 60000;
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function previewMessage(html) {
+        const msg = document.getElementById('pvMsg');
+        if (!msg) return;
+        msg.innerHTML = html || '';
+        msg.hidden = !html;
+    }
+
+    // Újratöltés a háttér-iframe-be, betöltés után csere.
+    async function reloadPreview() {
+        if (!pv.frames.length) return;
+        if (!S.id) {
+            previewMessage('<span class="big">👁</span>Válaszd ki a szállás típusát — utána itt élőben látod, hogyan jelenik meg a szállásod a vendégeknek.');
+            return;
+        }
+        if (!await ensurePreviewUrl()) {
+            previewMessage(pv.disabled
+                ? '<span class="big">⚙️</span>Az élő előnézet nincs beállítva (App:PreviewSecret).'
+                : '<span class="big">⚠️</span>Az előnézetet most nem sikerült betölteni.');
+            return;
+        }
+        const next = pv.frames[1 - pv.active];
+        const cur = pv.frames[pv.active];
+        clearTimeout(pv.loadTimer);
+        pv.loadTimer = setTimeout(() => previewMessage('<span class="big">⏳</span>A vendégoldal lassan válaszol...'), 15000);
+        next.onload = () => {
+            clearTimeout(pv.loadTimer);
+            next.onload = null;
+            next.classList.add('on');
+            cur.classList.remove('on');
+            pv.active = 1 - pv.active;
+            previewMessage('');
+            const big = document.querySelector('#pvModal iframe');
+            if (big) big.src = next.src;
+        };
+        next.src = frameSrc();
+    }
+    const schedulePreviewReload = debounce(reloadPreview, 700);
+
+    // Lépésváltáskor csak a horgony változik: ez nem tölti újra az oldalt, csak odagörget.
+    function scrollPreviewToStep() {
+        const note = document.getElementById('pvNote');
+        if (note) { note.textContent = PV_NOTE[STEPS[current].key] || ''; note.hidden = !note.textContent; }
+        // Az első betöltés még folyamatban van (az már az aktuális lépés horgonyával indult).
+        const cur = pv.frames[pv.active];
+        if (!cur || !pv.url || !cur.src) return;
+        const src = frameSrc();
+        if (src !== cur.src) cur.src = src;
+    }
+
+    // A vendégoldalt a választott (telefonos / asztali) szélességben rendereljük, és
+    // a panel szélességére kicsinyítjük — a reszponzív elrendezés így pontosan a valódi.
+    function scalePreview() {
+        const stage = document.getElementById('pvStage');
+        if (!stage) return;
+        const w = PV_WIDTH[pv.mode];
+        const scale = Math.min(1, stage.clientWidth / w);
+        pv.frames.forEach(f => {
+            f.style.width = w + 'px';
+            f.style.height = Math.ceil(stage.clientHeight / scale) + 'px';
+            f.style.transform = `scale(${scale})`;
+        });
+    }
+
+    function setPreviewMode(mode) {
+        pv.mode = mode;
+        localStorage.setItem('wizPreviewMode', mode);
+        document.querySelectorAll('[data-pv-mode]').forEach(b => b.classList.toggle('on', b.dataset.pvMode === mode));
+        scalePreview();
+        document.getElementById('pvModal')?.classList.toggle('pv-desktop', mode === 'desktop');
+    }
+
+    function openPreviewModal() {
+        const src = pv.frames[pv.active]?.src;
+        if (!src) return;
+        document.getElementById('pvModal')?.remove();
+        const modalEl = document.createElement('div');
+        modalEl.className = 'modal fade' + (pv.mode === 'desktop' ? ' pv-desktop' : '');
+        modalEl.id = 'pvModal';
+        modalEl.tabIndex = -1;
+        modalEl.innerHTML = `<div class="modal-dialog modal-dialog-centered pv-modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header gap-2">
+                    <h5 class="modal-title me-auto">👁 Így látja a vendég</h5>
+                    <div class="pv-seg">
+                        <button type="button" data-pv-mode="phone" class="${pv.mode === 'phone' ? 'on' : ''}">📱 Telefon</button>
+                        <button type="button" data-pv-mode="desktop" class="${pv.mode === 'desktop' ? 'on' : ''}">🖥️ Asztali</button>
+                    </div>
+                    <a class="btn btn-sm btn-outline-secondary" href="${esc(src)}" target="_blank" rel="noopener">Új lapon ↗</a>
+                    <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Bezárás"></button>
+                </div>
+                <div class="modal-body pv-big"><iframe title="A szállás vendégoldala" src="${esc(src)}"></iframe></div>
+            </div>
+        </div>`;
+        document.body.appendChild(modalEl);
+        modalEl.querySelectorAll('[data-pv-mode]').forEach(b => b.onclick = () => setPreviewMode(b.dataset.pvMode));
+        modalEl.addEventListener('hidden.bs.modal', () => modalEl.remove());
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+
+    function buildPreviewPanel(el) {
+        el.innerHTML = `
+            <div class="pv-bar">
+                <span class="pv-title">👁 Így látja a vendég</span>
+                <div class="pv-seg">
+                    <button type="button" data-pv-mode="phone" title="Telefonos nézet">📱</button>
+                    <button type="button" data-pv-mode="desktop" title="Asztali nézet">🖥️</button>
+                </div>
+                <button type="button" class="pv-icon" id="pvReload" title="Frissítés">↻</button>
+                <button type="button" class="pv-icon" id="pvBig" title="Megnyitás nagyban">⤢</button>
+            </div>
+            <div class="pv-note" id="pvNote" hidden></div>
+            <div class="pv-stage" id="pvStage">
+                <iframe title="A szállás vendégoldala" tabindex="-1"></iframe>
+                <iframe title="A szállás vendégoldala" tabindex="-1"></iframe>
+                <button type="button" class="pv-open" id="pvOpen" title="Megnyitás nagyban">⤢ Nagyban</button>
+                <div class="pv-msg" id="pvMsg" hidden></div>
+            </div>
+            <div class="pv-hint">Minden mentés után magától frissül.</div>
+            <div id="pvCheck"></div>`;
+        pv.frames = [...el.querySelectorAll('.pv-stage iframe')];
+        pv.frames[0].classList.add('on');
+        pv.active = 0;
+        el.querySelectorAll('[data-pv-mode]').forEach(b => b.onclick = () => setPreviewMode(b.dataset.pvMode));
+        el.querySelector('#pvReload').onclick = () => reloadPreview();
+        el.querySelector('#pvBig').onclick = openPreviewModal;
+        el.querySelector('#pvOpen').onclick = openPreviewModal;
+        new ResizeObserver(scalePreview).observe(el.querySelector('#pvStage'));
+        setPreviewMode(pv.mode);
+        reloadPreview();
+    }
+
+    // Az élesítési lista minden változásra frissül; az iframe csak mentéskor.
     function renderPreview() {
         const el = document.getElementById('wizPreview');
         if (!el) return;
-        const t = S.type !== null ? typeMeta(S.type) : null;
-        const cover = S.photos.find(p => p.isCover) || S.photos[0];
-        const addr = [S.zip, S.city, S.street, S.houseNumber].filter(Boolean).join(' ');
-        const activePlans = S.plans.filter(p => (p.endDate || '') >= todayIsoDate() && planMinPrice(p) != null);
-        const minPrice = activePlans.length ? Math.min(...activePlans.map(planMinPrice)) : null;
-        // A szolgáltatásokat névvel soroljuk fel (piktogram helyett), a többit számmal jelezzük.
-        const pickedAmenities = CAT.amenities.filter(a => S.amenityIds.includes(a.id));
-        const amenityText = pickedAmenities.length
-            ? esc(pickedAmenities.slice(0, 4).map(a => a.name).join(' · ')) +
-              (pickedAmenities.length > 4 ? ` + még ${pickedAmenities.length - 4}` : '')
-            : '';
+        if (!el.querySelector('#pvStage')) buildPreviewPanel(el);
         const checklist = [
-            { ok: S.type !== null, txt: 'Szállástípus' },
-            { ok: !!S.name.trim(), txt: 'Név és alapadatok' },
-            { ok: !!S.city, txt: 'Cím' },
-            { ok: !!S.host.officialName, txt: 'Vendéglátó egység' },
-            { ok: S.photos.length > 0, txt: 'Legalább egy kép' },
-            { ok: totalCap() > 0, txt: 'Ágyak és férőhely' },
-            { ok: activePlans.length > 0, txt: 'Érvényes árszabály' }
+            { ok: S.type !== null, txt: 'Szállástípus', step: 0 },
+            { ok: !!S.name.trim(), txt: 'Név és alapadatok', step: 1 },
+            { ok: !!S.city, txt: 'Cím', step: 2 },
+            { ok: !!S.host.officialName, txt: 'Vendéglátó egység', step: 3 },
+            { ok: S.photos.length > 0, txt: 'Legalább egy kép', step: 5 },
+            { ok: totalCap() > 0, txt: 'Ágyak és férőhely', step: 6 },
+            { ok: activePricedPlans().length > 0, txt: 'Érvényes árszabály', step: 12 }
         ];
-        el.innerHTML = `<div class="pv-card">
-            <div class="pv-img">${cover ? `<img src="${esc(cover.url)}" alt="">` : '🏡'}
-                ${t ? `<span class="pv-type">${t.ico} ${t.name}</span>` : ''}</div>
-            <div class="pv-body">
-                <div class="pv-name ${S.name ? '' : 'placeholder'}">${esc(S.name || 'A szállásod neve')}</div>
-                <div class="pv-addr ${addr ? '' : 'placeholder'}">📍 ${esc(addr || 'Cím megadása a 3. lépésben')}</div>
-                <div class="pv-facts">
-                    ${isMulti() ? `<span>🚪 ${S.units.filter(u => u.isActive).length} szoba</span>` : ''}
-                    ${hasSpaces() && S.units[0] ? `<span>🚪 ${S.units[0].spaces.length} helyiség</span>` : ''}
-                    ${S.photos.length ? `<span>📸 ${S.photos.length} kép</span>` : ''}
-                </div>
-                ${amenityText ? `<div class="pv-amen">${amenityText}</div>` : ''}
-                ${minPrice ? `<div class="pv-price"><b>${ft(minPrice)}</b><small>/ éj ártól</small></div>` : '<div class="pv-price"><small class="text-muted">Az ár a 13. lépésben adható meg</small></div>'}
-            </div>
-            <div class="pv-check">
-                <h4>Élesítéshez szükséges</h4>
-                ${checklist.map(c => `<div class="row-item ${c.ok ? 'ok' : ''}"><span class="mark">${c.ok ? '✅' : '⬜'}</span>${c.txt}</div>`).join('')}
-            </div>
-        </div>`;
+        const done = checklist.filter(c => c.ok).length;
+        const box = el.querySelector('#pvCheck');
+        const prev = box.querySelector('details');
+        // Alapból csukva (a fejléc mutatja a 6/7-et), hogy az előnézetnek több hely jusson;
+        // a partner választását újrarajzoláskor megtartjuk.
+        const open = prev ? prev.open : false;
+        box.innerHTML = `<details class="pv-card pv-check" ${open ? 'open' : ''}>
+            <summary>Élesítéshez szükséges <span>${done}/${checklist.length}</span></summary>
+            ${checklist.map(c => `<button type="button" class="row-item ${c.ok ? 'ok' : ''}" data-go="${c.step}" ${S.id || c.step === 0 ? '' : 'disabled'}>
+                <span class="mark" aria-hidden="true"></span><span>${c.txt}</span></button>`).join('')}
+        </details>`;
+        box.querySelectorAll('.row-item[data-go]:not(:disabled)').forEach(b => b.onclick = () => goTo(+b.dataset.go));
     }
 
     // ---------- Indítás ----------

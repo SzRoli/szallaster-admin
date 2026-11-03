@@ -218,6 +218,10 @@ public class AiEmailTemplateService
             "a VENDÉGNEK megy a tartózkodás után: megköszöni a látogatást, és értékelésre kéri egy gombbal, ami az egyedi értékelő-linkre visz.",
         EmailTemplateType.CleaningReminder =>
             "a TAKARÍTÓNAK megy (nem a vendégnek!) a takarítás előtt: időpont, helyszín, vendégszám és a saját takarítói naptárának linkje. Vendég személyes adata nem szerepelhet benne.",
+        EmailTemplateType.BookingPaid =>
+            "a VENDÉGNEK megy, amikor kártyával kifizette a foglalást (50% foglaló vagy teljes összeg), így a foglalás jóváhagyás nélkül végleges. Erősítse meg a foglalást és a befizetett összeget, írja ki a lemondási feltételeket, és tartalmazzon egy gombot a lemondó linkre. Jelezze, hogy az IFA a helyszínen fizetendő.",
+        EmailTemplateType.BookingCancelled =>
+            "a VENDÉGNEK megy, amikor a kártyával kifizetett foglalását lemondták. Közölje a lemondást és a visszatérített összeget.",
         _ => "automatikus értesítő levél."
     };
 
@@ -240,7 +244,9 @@ public class AiEmailTemplateService
                 ? CleaningOnly.Contains(p.Token) || CleaningExtras.Contains(p.Token)
                 : !CleaningOnly.Contains(p.Token)
                   && (p.Token != "{{indoklas}}" || type == EmailTemplateType.BookingRejected)
-                  && (p.Token != "{{ertekelesLink}}" || type == EmailTemplateType.ReviewRequest))
+                  && (p.Token != "{{ertekelesLink}}" || type == EmailTemplateType.ReviewRequest)
+                  && (p.Token != "{{lemondasLink}}" || type == EmailTemplateType.BookingPaid)
+                  && (p.Token != "{{visszaterites}}" || type == EmailTemplateType.BookingCancelled))
             .ToList();
 
     private static IReadOnlyList<string> RequiredPlaceholders(EmailTemplateType type) => type switch
@@ -248,6 +254,8 @@ public class AiEmailTemplateService
         EmailTemplateType.BookingRejected => new[] { "{{indoklas}}" },
         EmailTemplateType.ReviewRequest => new[] { "{{ertekelesLink}}" },
         EmailTemplateType.CleaningReminder => new[] { "{{takaritasNap}}", "{{takaritasIdosav}}", "{{takaritoNaptarLink}}" },
+        EmailTemplateType.BookingPaid => new[] { "{{vendegNev}}", "{{erkezes}}", "{{tavozas}}", "{{lemondasLink}}" },
+        EmailTemplateType.BookingCancelled => new[] { "{{vendegNev}}", "{{visszaterites}}" },
         _ => new[] { "{{vendegNev}}", "{{erkezes}}", "{{tavozas}}" }
     };
 

@@ -1,0 +1,117 @@
+@using System.Text.Json
+@model RoomBoardVm
+@{
+    ViewData["Title"] = "Szobatábla";
+    var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+}
+@section Styles {
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="~/css/roomboard.css" asp-append-version="true" />
+}
+
+<div class="rb" id="rb">
+    <div class="top">
+        <div class="titlebar">
+            <h1>Szobatábla<small id="rbSub">Kattints egy ajtóra vagy szobára a részletekért · válts napot fent</small></h1>
+            <div class="tb-right">
+                @if (Model.Properties.Count > 1)
+                {
+                    <form method="get" asp-action="RoomBoard">
+                        <label class="visually-hidden" for="rbProp">Szálláshely</label>
+                        <select class="prop" id="rbProp" name="propertyId" onchange="this.form.submit()">
+                            @foreach (var p in Model.Properties)
+                            {
+                                <option value="@p.Id" selected="@(p.Id == Model.SelectedPropertyId)">@p.Name</option>
+                            }
+                        </select>
+                    </form>
+                }
+                <div class="switch" role="group" aria-label="Nézet">
+                    <button type="button" data-view="facade" aria-pressed="true">🏨 Homlokzat</button>
+                    <button type="button" data-view="corridor" aria-pressed="false">🧭 Folyosó</button>
+                </div>
+                <a class="tolink" asp-action="Index">Havi naptár →</a>
+            </div>
+        </div>
+
+        @if (Model.Data is not null)
+        {
+            <div class="stats" id="rbStats"></div>
+            <div class="controls">
+                <div class="daynav">
+                    <button type="button" class="arrow" id="rbPrev" aria-label="Előző hét">‹</button>
+                    <div class="days" id="rbDays" role="tablist" aria-label="Nap kiválasztása"></div>
+                    <button type="button" class="arrow" id="rbNext" aria-label="Következő hét">›</button>
+                </div>
+                <label class="search" for="rbQ">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                    <input id="rbQ" type="search" placeholder="Vendég vagy szobaszám" autocomplete="off" />
+                </label>
+            </div>
+            <div class="legend" id="rbLegend">
+                <div class="filters" role="group" aria-label="Szűrés státusz szerint (újabb kattintás: összes)">
+                    <button type="button" class="lg" data-k="free" aria-pressed="false" style="--k:var(--free)"><i></i>Szabad<b data-count="free"></b></button>
+                    <button type="button" class="lg" data-k="busy" aria-pressed="false" style="--k:var(--busy)"><i></i>Foglalt<b data-count="busy"></b></button>
+                    <button type="button" class="lg" data-k="pending" aria-pressed="false" style="--k:var(--pending)"><i></i>Jóváhagyásra vár<b data-count="pending"></b></button>
+                    <button type="button" class="lg" data-k="clean" aria-pressed="false" style="--k:var(--clean)"><i></i>Takarítás<b data-count="clean"></b></button>
+                    <button type="button" class="lg" data-k="block" aria-pressed="false" style="--k:var(--block)"><i></i>Zárolva<b data-count="block"></b></button>
+                </div>
+            </div>
+            <div class="tray" id="rbTray" hidden></div>
+        }
+    </div>
+
+    @if (Model.Data is null)
+    {
+        <div class="empty">
+            <h2>Még nincs szobaszám egyik szálláshelyeden sem</h2>
+            <p>A szobatábla a konkrét szobákat mutatja emeletenként. Add meg a szobaszámokat a szálláshely varázslójában, a Szobák lépésben (pl. „101-108, 201-208”),<br />és a szobák itt megjelennek: a 0-ások a földszinten, a 100-asok az első emeleten és így tovább.</p>
+            <p><a asp-controller="Properties" asp-action="Index">Szálláshelyek megnyitása →</a></p>
+        </div>
+    }
+    else
+    {
+        <div class="stage">
+            <section class="view facade" id="rbFacade" aria-label="Homlokzat nézet">
+                <div class="fit" id="rbFit"><div class="building" id="rbBuilding"></div></div>
+            </section>
+            <section class="view" id="rbCorridor" aria-label="Folyosós nézet">
+                <div class="cwrap">
+                    <div class="cstage" id="rbCStage">
+                        <div class="floorname" id="rbFloorName"></div>
+                        <div class="anchor" id="rbAnchor"></div>
+                        <div class="hint">Görgess a nagyításhoz · húzd oldalra a forgatáshoz</div>
+                    </div>
+                    <nav class="liftpanel" id="rbLift" aria-label="Emelet választása"></nav>
+                </div>
+            </section>
+        </div>
+        <p class="foot">Az emeletet a szobaszám adja: a 0-ás szobák a földszinten, a 100-asok az első, a 200-asok a második emeleten vannak. Az ajtó színe a szobatípust, a lámpa és a tábla a kiválasztott nap állapotát mutatja. A típus egészére szóló kézi zárolás minden szobáját zárolja.</p>
+    }
+</div>
+
+<div class="rb-backdrop" id="rbBackdrop"></div>
+<div class="rb-card" id="rbCard" role="dialog" aria-modal="true" aria-labelledby="rbCardNo"></div>
+<div class="rb-toast" id="rbToast" role="status"></div>
+<div class="d-none" id="rbToken">@Html.AntiForgeryToken()</div>
+
+@section Scripts {
+    @if (Model.Data is not null)
+    {
+        <script>
+            window.RB_BOOT = {
+                data: @Html.Raw(JsonSerializer.Serialize(Model.Data, jsonOpts)),
+                urls: {
+                    data: @Html.Raw(JsonSerializer.Serialize(Url.Action("RoomBoardData", "Calendar"))),
+                    approve: @Html.Raw(JsonSerializer.Serialize(Url.Action("Approve", "Calendar"))),
+                    assign: @Html.Raw(JsonSerializer.Serialize(Url.Action("AssignRooms", "Calendar"))),
+                    autoAssign: @Html.Raw(JsonSerializer.Serialize(Url.Action("AutoAssignRooms", "Calendar"))),
+                    calendar: @Html.Raw(JsonSerializer.Serialize(Url.Action("Index", "Calendar")))
+                }
+            };
+        </script>
+        <script src="~/js/roomboard.js" asp-append-version="true"></script>
+    }
+}

@@ -1,0 +1,262 @@
+/* Szobatábla — homlokzat és folyosós nézet. Minden szabály a .rb gyökér alatt él, hogy az admin
+   (Bootstrap) stílusaival ne keveredjen; az ütköző osztálynevek rb- előtagot kaptak. */
+.rb {
+  --sky-top: #141a33; --sky-low: #3b3f6b;
+  --ink: #1a1f2f; --muted: #5d6476; --brass: #d3ab52;
+  --busy: #d24a5c; --pending: #e7a33a; --free: #3daa78; --clean: #4d8fd8; --block: #8a8f99;
+  --panel: #fbfaf7; --wall: #dfe3d9; --wall-low: #c4cbbf; --iwall: #eef0e8; --iwall-side: #c9cec2;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Figtree", "Segoe UI", system-ui, sans-serif;
+  --tilt: 56deg; --spin: -24deg;
+  font-family: var(--body); color: #eef0f7; color-scheme: dark;
+  border-radius: 22px; overflow: hidden; position: relative;
+  background: radial-gradient(1100px 500px at 60% -10%, #4b4f86 0%, transparent 60%),
+              linear-gradient(180deg, var(--sky-top) 0%, var(--sky-low) 78%, #23263f 100%);
+  background-color: var(--sky-top);
+}
+.rb *, .rb *::before, .rb *::after { box-sizing: border-box; }
+.rb button { font: inherit; }
+.rb :focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; }
+.rb h1, .rb h2, .rb h3 { margin: 0; color: inherit; }
+
+/* ---------- Fejléc ---------- */
+.rb .top { display: grid; gap: 14px; padding: 18px clamp(16px, 2.4vw, 30px) 6px; }
+.rb .titlebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.rb .titlebar h1 { font-family: var(--display); font-weight: 800; font-size: clamp(21px, 2.2vw, 28px); letter-spacing: -0.01em; }
+.rb .titlebar h1 small { display: block; font-family: var(--body); font-weight: 500; font-size: 13px; color: #b9bdd6; margin-top: 2px; }
+.rb .tb-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rb .prop { height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #eef0f7; padding: 0 12px; font: inherit; }
+.rb .prop option { color: #1a1f2f; }
+.rb .switch { display: inline-flex; padding: 4px; border-radius: 14px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); }
+.rb .switch button { border: 0; border-radius: 10px; padding: 7px 14px; background: none; color: #cfd2e6; font-weight: 700; cursor: pointer; transition: background .2s, color .2s; }
+.rb .switch button.on { background: var(--panel); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.rb .tolink { color: #cfd2e6; font-size: 13px; text-decoration: none; border-bottom: 1px dashed rgba(255,255,255,.35); }
+.rb .tolink:hover { color: #fff; }
+.rb .stats { display: flex; flex-wrap: wrap; gap: 10px; }
+.rb .stat { --c: var(--brass); background: #fbfaf7; color: var(--ink); border-radius: 12px; border-left: 5px solid var(--c); padding: 8px 14px 8px 12px; min-width: 118px; box-shadow: 0 6px 16px rgba(0,0,0,.28); }
+.rb .stat b { display: block; font-family: var(--display); font-size: 24px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rb .stat span { display: block; font-size: 13px; font-weight: 600; color: #474d60; }
+.rb .stat.busy { --c: var(--busy); } .rb .stat.arr { --c: var(--free); } .rb .stat.dep { --c: var(--clean); } .rb .stat.pen { --c: var(--pending); } .rb .stat.una { --c: #e0a93a; }
+.rb .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.rb .daynav { display: flex; align-items: center; gap: 6px; flex: 1 1 560px; min-width: 0; }
+.rb .daynav .arrow { flex: 0 0 auto; width: 34px; height: 54px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: #dfe2f2; cursor: pointer; font-size: 18px; }
+.rb .days { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; min-width: 0; }
+.rb .day { flex: 0 0 auto; width: 56px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: #dfe2f2; padding: 6px 4px 7px; cursor: pointer; text-align: center; transition: background .2s, transform .2s; }
+.rb .day:hover { background: rgba(255,255,255,.12); transform: translateY(-1px); }
+.rb .day .wd { font-size: 11px; color: #a9aecb; text-transform: uppercase; letter-spacing: .04em; }
+.rb .day .dn { font-family: var(--display); font-weight: 700; font-size: 19px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.rb .day .occ { height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); margin: 4px 6px 0; overflow: hidden; }
+.rb .day .occ i { display: block; height: 100%; background: linear-gradient(90deg, #ff9aa7, var(--busy)); }
+.rb .day.weekend .dn { color: #ffb4bd; }
+.rb .day.sel { background: var(--panel); color: var(--ink); border-color: var(--panel); }
+.rb .day.sel .wd { color: var(--muted); }
+.rb .day.today::after { content: "ma"; display: block; font-size: 10px; font-weight: 700; color: var(--brass); margin-top: 2px; }
+.rb .search { display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); border-radius: 12px; padding: 0 12px; height: 42px; margin: 0; }
+.rb .search input { background: none; border: 0; color: inherit; font: inherit; width: 180px; outline: none; }
+.rb .search input::placeholder { color: #9ea3c2; }
+.rb .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: #c9cce0; }
+.rb .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.rb .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px currentColor; }
+.rb .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-right: 6px; }
+.rb .lg { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); color: #eef0f7; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .2s, opacity .2s, box-shadow .2s; }
+.rb .lg:hover { background: rgba(255,255,255,.16); }
+.rb .lg i { width: 10px; height: 10px; border-radius: 50%; background: var(--k); box-shadow: 0 0 8px var(--k); }
+.rb .lg b { min-width: 20px; padding: 0 6px; border-radius: 999px; background: rgba(255,255,255,.16); font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.rb .lg.on { background: #fbfaf7; color: var(--ink); border-color: #fbfaf7; box-shadow: 0 0 0 3px var(--k); }
+.rb .lg.on b { background: var(--k); color: #fff; }
+.rb .filters.active .lg:not(.on) { opacity: .55; }
+.rb .legend i.sq { border-radius: 3px; box-shadow: none; }
+
+/* Kiosztatlan foglalások sávja */
+.rb .tray { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: rgba(255,211,138,.1); border: 1px dashed rgba(255,211,138,.45); border-radius: 14px; padding: 8px 12px; font-size: 13px; }
+.rb .tray b { color: #ffd38a; }
+.rb .tray .chip { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,.08); border-radius: 999px; padding: 4px 6px 4px 12px; }
+.rb .tray .chip button { border: 0; border-radius: 999px; padding: 3px 10px; background: #ffd38a; color: #3b2a07; font-weight: 700; cursor: pointer; font-size: 12px; }
+.rb .tray .ext { color: #c9cce0; }
+
+/* ---------- Színpad ---------- */
+.rb .stage { position: relative; overflow: hidden; }
+.rb .view { display: none; }
+.rb .view.on { display: block; animation: rb-fade .35s ease-out; }
+@keyframes rb-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.rb .empty { padding: 60px 20px 70px; text-align: center; color: #c9cce0; }
+.rb .empty h2 { font-family: var(--display); font-size: 24px; margin-bottom: 8px; color: #fff; }
+.rb .empty a { color: #ffd38a; }
+.rb .foot { padding: 0 clamp(16px, 2.4vw, 30px) 20px; color: #aeb2cc; font-size: 12.5px; max-width: 900px; margin: 0; }
+
+/* ===== Homlokzat nézet ===== */
+.rb .facade { perspective: 1900px; perspective-origin: 50% 20%; padding: 20px 16px 34px; }
+.rb .fit { position: relative; left: 50%; transform-origin: top center; }
+.rb .building { --rx: 3deg; --ry: -9deg; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); }
+.rb .roof { position: relative; height: 92px; transform-style: preserve-3d; }
+.rb .roof .ridge { position: absolute; left: 30px; right: 30px; bottom: 0; height: 44px; background: linear-gradient(180deg, #59607e, #3c4260); clip-path: polygon(3% 100%, 8% 0, 92% 0, 97% 100%); }
+.rb .sign { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%) translateZ(40px); font-family: var(--display); font-weight: 800; font-size: 28px; letter-spacing: .28em; color: #ffe7a8; padding: 6px 18px 6px 24px; border-radius: 10px; background: rgba(20,22,40,.7); text-shadow: 0 0 6px #ffcf6a, 0 0 18px rgba(255,190,80,.75); white-space: nowrap; max-width: 90%; overflow: hidden; text-overflow: ellipsis; }
+.rb .ffloor { position: relative; display: grid; grid-template-columns: 132px 1fr; transform-style: preserve-3d; }
+.rb .plaque { background: linear-gradient(180deg, #4a506e, #353a55); border-right: 3px solid #2a2e45; padding: 18px 14px; display: grid; align-content: center; gap: 6px; }
+.rb .plaque h2 { font-family: var(--display); font-size: 17px; color: #f5f2e8; }
+.rb .plaque .pct { font-size: 12px; color: #c4c8de; font-variant-numeric: tabular-nums; }
+.rb .plaque .bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
+.rb .plaque .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffa1ad, var(--busy)); transition: width .5s; }
+.rb .corridor { position: relative; height: 222px; display: flex; justify-content: space-evenly; align-items: flex-end; padding: 0 18px 30px; transform-style: preserve-3d;
+  background: linear-gradient(180deg, transparent 0 58%, rgba(0,0,0,.05) 58% 59%, transparent 59%), linear-gradient(180deg, var(--wall) 0 60%, var(--wall-low) 60% 100%);
+  box-shadow: inset 0 14px 18px -12px rgba(0,0,0,.35); }
+.rb .corridor::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: repeating-linear-gradient(90deg, #6d3d4a 0 22px, #7a4553 22px 44px); box-shadow: inset 0 8px 10px -6px rgba(0,0,0,.45); }
+.rb .ledge { height: 16px; background: linear-gradient(180deg, #f4f1e8, #b9b4a6); transform: translateZ(26px); box-shadow: 0 6px 8px rgba(0,0,0,.3); }
+.rb .flobby { position: relative; flex: 0 0 130px; height: 100%; }
+.rb .flobby i { position: absolute; left: 50%; bottom: 30px; transform: translateX(-50%); width: 120px; height: 150px; border-radius: 60px 60px 0 0; background: linear-gradient(180deg, rgba(255,232,170,.95), rgba(255,200,120,.75)); box-shadow: 0 0 14px rgba(255,200,110,.5), inset 0 0 0 6px #3a3f5c; }
+.rb .flobby i::after { content: "RECEPCIÓ"; position: absolute; top: -22px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #3a3f5c; }
+.rb .plant { width: 22px; height: 56px; align-self: flex-end; position: relative; flex: 0 0 auto; }
+.rb .plant::before { content: ""; position: absolute; bottom: 0; left: 3px; width: 16px; height: 16px; background: #8b5b3c; border-radius: 2px 2px 6px 6px; }
+.rb .plant::after { content: ""; position: absolute; bottom: 14px; left: -2px; width: 26px; height: 40px; background: radial-gradient(circle at 50% 60%, #4f9a63 0 40%, transparent 41%), radial-gradient(circle at 30% 35%, #5fae73 0 30%, transparent 31%), radial-gradient(circle at 70% 30%, #468d59 0 30%, transparent 31%); }
+
+.rb .door { --w: 74px; --h: 122px; --c: #5b7fa6; position: relative; width: 104px; height: 186px; flex: 0 0 auto; border: 0; background: none; padding: 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; color: var(--ink); transform-style: preserve-3d; transition: opacity .2s; }
+.rb .door .lamp { width: 26px; height: 9px; border-radius: 0 0 13px 13px; background: #2f3347; position: relative; margin-bottom: 5px; }
+.rb .door .lamp::after { content: ""; position: absolute; left: 50%; top: 7px; width: 12px; height: 6px; margin-left: -6px; border-radius: 50%; background: var(--state); box-shadow: 0 0 8px 2px var(--state); }
+.rb .door .slate { min-width: 84px; height: 20px; border-radius: 4px; background: #2c3138; color: #f1f1ea; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; display: grid; place-items: center; padding: 0 6px; margin-bottom: 5px; box-shadow: inset 0 0 0 2px #6d5a3e; opacity: 0; transform: translateY(-4px); transition: opacity .3s, transform .3s; }
+.rb .door.has-dates .slate { opacity: 1; transform: none; }
+.rb .frame { position: relative; width: calc(var(--w) + 12px); height: calc(var(--h) + 7px); padding: 6px 6px 0; border-radius: 7px 7px 0 0; background: linear-gradient(90deg, #f7f4ec, #ddd7c8); box-shadow: 0 3px 6px rgba(0,0,0,.25); transform: translateZ(6px); transform-style: preserve-3d; }
+.rb .interior { position: absolute; inset: 6px 6px 0; border-radius: 3px 3px 0 0; overflow: hidden; background: radial-gradient(120% 90% at 50% 20%, #ffe9b8 0%, #f2b86d 55%, #9c6a3c 100%); }
+.rb .interior .ibed { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 26px; border-radius: 6px 6px 3px 3px; background: #fdfaf2; box-shadow: 0 -10px 0 -4px #d9cbb2, 0 4px 0 #7d5534; }
+.rb .interior .ibag { position: absolute; right: 12px; bottom: 40px; width: 18px; height: 15px; border-radius: 3px; background: var(--busy); display: none; }
+.rb .door.st-busy .ibag, .rb .door.st-pending .ibag { display: block; }
+.rb .leaf { position: absolute; inset: 6px 6px 0; border-radius: 3px 3px 0 0; transform-origin: left center; transition: transform .42s cubic-bezier(.3,.75,.2,1); background: linear-gradient(90deg, rgba(255,255,255,.14), transparent 30%, rgba(0,0,0,.14)), var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); transform-style: preserve-3d; }
+.rb .leaf::before, .rb .leaf::after { content: ""; position: absolute; left: 10px; right: 10px; border-radius: 3px; box-shadow: inset 2px 2px 0 rgba(0,0,0,.18), inset -2px -2px 0 rgba(255,255,255,.18); }
+.rb .leaf::before { top: 34px; height: 30px; }
+.rb .leaf::after { top: 72px; bottom: 10px; }
+.rb .plate { font-family: var(--display); font-weight: 800; font-size: 13px; padding: 1px 6px; border-radius: 4px; color: #3b2c0f; background: linear-gradient(180deg, #f3d891, var(--brass) 60%, #a9822e); box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 2px 4px rgba(0,0,0,.35); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rb .leaf .plate { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); min-width: 40px; text-align: center; font-size: 14px; max-width: 70px; overflow: hidden; text-overflow: ellipsis; z-index: 1; }
+.rb .knob { position: absolute; right: 7px; top: 56%; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff2c2, var(--brass) 60%, #8a6a24); box-shadow: 0 1px 2px rgba(0,0,0,.5); z-index: 2; }
+.rb .hanger { position: absolute; right: 2px; top: calc(56% + 4px); width: 40px; padding: 9px 2px 5px; border-radius: 5px; font-size: 7.5px; font-weight: 800; letter-spacing: .04em; text-align: center; color: #fff; background: var(--state); box-shadow: 0 3px 6px rgba(0,0,0,.35); transform-origin: 34px -2px; transform: rotate(4deg); z-index: 3; line-height: 1.2; }
+.rb .door:hover .hanger { animation: rb-swing 1.4s ease-in-out infinite; }
+.rb .hanger::before { content: ""; position: absolute; top: 2px; left: 50%; width: 9px; height: 5px; margin-left: -4px; border-radius: 50%; border: 2px solid rgba(255,255,255,.8); border-bottom-color: transparent; }
+.rb .hanger.drop { animation: rb-drop .4s cubic-bezier(.3,1.5,.5,1); }
+.rb .door.st-free .hanger { display: none; }
+.rb .tape { position: absolute; left: -8px; right: -8px; top: 46%; height: 16px; background: repeating-linear-gradient(135deg, #f1c232 0 10px, #24262c 10px 20px); transform: rotate(-14deg); box-shadow: 0 2px 4px rgba(0,0,0,.4); display: none; z-index: 3; }
+.rb .st-block .tape { display: block; }
+.rb .door .who { height: 18px; margin-top: 6px; font-size: 11.5px; font-weight: 700; color: #f6efe6; text-shadow: 0 1px 2px rgba(0,0,0,.6); white-space: nowrap; max-width: 104px; overflow: hidden; text-overflow: ellipsis; position: relative; z-index: 1; }
+.rb .rb-badge { position: absolute; top: 36px; left: 50%; transform: translateX(-50%) translateZ(14px); font-size: 10px; font-weight: 800; letter-spacing: .03em; border-radius: 999px; padding: 2px 8px; box-shadow: 0 2px 6px rgba(0,0,0,.35); white-space: nowrap; display: none; z-index: 2; }
+.rb .door.arrival .rb-badge, .rb .door.departure .rb-badge { display: block; }
+.rb .arr { color: #10331f; background: #9ee6bf; } .rb .dep { color: #10284d; background: #bcd8ff; } .rb .swap { color: #2d1a4d; background: #d6c4ff; }
+.rb .door:hover .leaf { transform: rotateY(-14deg); }
+.rb .door.open .leaf { transform: rotateY(-108deg); }
+.rb .door:hover .frame { box-shadow: 0 0 0 3px rgba(211,171,82,.7); }
+.rb .dim { opacity: .25; }
+.rb .door.hit .frame { box-shadow: 0 0 0 4px var(--brass); }
+.rb .door.pulse .frame { animation: rb-pulse 1.2s ease-out 2; }
+.rb .st-free { --state: var(--free); } .rb .st-busy { --state: var(--busy); } .rb .st-pending { --state: var(--pending); } .rb .st-clean { --state: var(--clean); } .rb .st-block { --state: var(--block); }
+@keyframes rb-swing { 0%, 100% { transform: rotate(5deg); } 50% { transform: rotate(-4deg); } }
+@keyframes rb-drop { from { transform: translateY(-16px) rotate(18deg); opacity: 0; } to { transform: rotate(5deg); opacity: 1; } }
+@keyframes rb-pulse { 0% { box-shadow: 0 0 0 0 rgba(255,214,120,.9); } 100% { box-shadow: 0 0 0 22px rgba(255,214,120,0); } }
+
+/* ===== Folyosós nézet ===== */
+.rb .cwrap { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 0 clamp(16px, 2.4vw, 30px) 10px; align-items: start; }
+.rb .cstage { position: relative; height: 600px; perspective: 1700px; perspective-origin: 50% 35%; overflow: hidden; border-radius: 22px; background: radial-gradient(60% 55% at 50% 55%, rgba(255,255,255,.07), transparent 70%); touch-action: pan-y; }
+.rb .floorname { position: absolute; left: 18px; top: 14px; z-index: 2; font-family: var(--display); font-weight: 800; font-size: 26px; text-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.rb .floorname small { display: block; font-family: var(--body); font-weight: 500; font-size: 13px; color: #c3c7df; }
+.rb .hint { position: absolute; right: 18px; bottom: 12px; font-size: 12px; color: #a9aecb; z-index: 2; }
+.rb .anchor { position: absolute; left: 50%; top: 52%; width: 0; height: 0; transform-style: preserve-3d; }
+.rb .plane { position: absolute; transform-style: preserve-3d; transform-origin: 50% 50%; transform: translate(-50%, -50%) scale(var(--fit, 1)) rotateX(var(--tilt)) rotateZ(var(--spin)); transition: transform .38s cubic-bezier(.2,.7,.2,1), opacity .3s; }
+.rb .plane.leave-up { opacity: 0; transform: translate(-50%, -50%) scale(var(--fit, 1)) rotateX(var(--tilt)) rotateZ(var(--spin)) translateZ(160px); }
+.rb .plane.leave-down { opacity: 0; transform: translate(-50%, -50%) scale(var(--fit, 1)) rotateX(var(--tilt)) rotateZ(var(--spin)) translateZ(-160px); }
+.rb .slab { position: absolute; inset: -14px; border-radius: 10px; background: #5a5f7d; box-shadow: 0 0 0 2px #444963, 0 24px 30px rgba(0,0,0,.4); transform: translateZ(-1px); }
+.rb .corr { position: absolute; background: repeating-linear-gradient(90deg, #6d3d4a 0 30px, #7a4553 30px 60px); box-shadow: inset 0 0 0 3px #5a2f3b; }
+.rb .corr .light { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff3cc; box-shadow: 0 0 8px 3px rgba(255,220,140,.45); transform: translateZ(1px); }
+.rb .core { position: absolute; background: #484d68; border-radius: 4px; box-shadow: inset 0 0 0 3px #3a3e57; }
+.rb .core .stairs { position: absolute; inset: 10px 10px 50% 10px; background: repeating-linear-gradient(0deg, #8d92a8 0 6px, #6f748c 6px 12px); border-radius: 3px; }
+.rb .core .lift { position: absolute; left: 10px; right: 10px; bottom: 10px; height: calc(50% - 20px); background: linear-gradient(90deg, #b9bed0 49%, #8f94a8 49% 51%, #b9bed0 51%); border-radius: 3px; }
+.rb .core span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) translateZ(2px); font-size: 11px; font-weight: 800; letter-spacing: .12em; color: #fff; background: #2f3347; padding: 2px 6px; border-radius: 4px; }
+.rb .clobby { position: absolute; background: linear-gradient(135deg, #f6e3b4, #e9c98a); box-shadow: inset 0 0 0 3px #c9a45b; display: grid; place-items: center; }
+.rb .clobby b { font-family: var(--display); font-size: 14px; letter-spacing: .2em; color: #6b4e1b; }
+.rb .clobby .desk { position: absolute; left: 30%; right: 30%; top: 40%; height: 22px; border-radius: 11px; background: #7a5532; transform: translateZ(10px); box-shadow: 0 8px 12px rgba(0,0,0,.25); }
+.rb .room { position: absolute; transform-style: preserve-3d; cursor: pointer; border: 0; padding: 0; background: none; transition: transform .2s, opacity .2s; }
+.rb .room .rfloor { position: absolute; inset: 0; background: #e8dcc6; background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 1px, transparent 1px 18px); box-shadow: inset 0 0 0 2px rgba(0,0,0,.08); }
+.rb .room .glow { position: absolute; inset: 6px; border-radius: 6px; box-shadow: 0 0 0 3px var(--state); opacity: .9; transform: translateZ(1px); }
+.rb .room:hover { transform: translateZ(8px); }
+.rb .room.sel .glow, .rb .room.hit .glow { box-shadow: 0 0 0 5px var(--brass); }
+.rb .wall { position: absolute; background: var(--iwall); transform-style: preserve-3d; box-shadow: inset 0 -3px 0 rgba(0,0,0,.08); }
+.rb .wall.side { background: var(--iwall-side); }
+.rb .wall.ns { transform-origin: bottom center; transform: rotateX(-90deg); }
+.rb .wall.ew { transform-origin: right center; transform: rotateY(90deg); }
+.rb .wall .stripe { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--c); }
+.rb .dleaf, .rb .dhole { position: absolute; bottom: 0; width: 26px; height: 34px; }
+.rb .dhole { background: #3a2c22; }
+.rb .dleaf { background: var(--c); border-radius: 2px 2px 0 0; transform-origin: left center; transition: transform .4s cubic-bezier(.3,.75,.2,1); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+.rb .dleaf::after { content: ""; position: absolute; right: 3px; top: 50%; width: 4px; height: 4px; border-radius: 50%; background: var(--brass); }
+.rb .room:hover .dleaf { transform: rotateY(-18deg); }
+.rb .room.open .dleaf, .rb .room.open:hover .dleaf { transform: rotateY(-100deg); }
+.rb .bed { position: absolute; border-radius: 4px; background: #fdfaf2; transform: translateZ(7px); box-shadow: 4px 6px 0 rgba(0,0,0,.12); }
+.rb .bed::before { content: ""; position: absolute; top: 4px; left: 4px; right: 4px; height: 10px; border-radius: 3px; background: #e6decb; }
+.rb .bed::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 55%; border-radius: 0 0 4px 4px; background: var(--c); opacity: .85; }
+.rb .room.st-busy .bed::after, .rb .room.st-pending .bed::after { height: 45%; transform: skewX(-6deg); }
+.rb .bag { position: absolute; width: 16px; height: 11px; border-radius: 2px; background: var(--busy); transform: translateZ(6px); box-shadow: 2px 3px 0 rgba(0,0,0,.2); display: none; }
+.rb .room.st-busy .bag, .rb .room.st-pending .bag { display: block; }
+.rb .bucket { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: var(--clean); transform: translateZ(6px); box-shadow: 0 0 0 3px #cfe3ff; display: none; }
+.rb .room.st-clean .bucket { display: block; }
+.rb .room .tape { left: -6px; right: -6px; top: 45%; height: 14px; transform: translateZ(10px) rotate(-12deg); }
+.rb .tag { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; transform: translateZ(var(--lift, 64px)) rotateZ(calc(-1 * var(--spin))) rotateX(calc(-1 * var(--tilt))); pointer-events: none; }
+.rb .mini { position: absolute; left: 0; bottom: 0; transform: translateX(-50%); min-width: 104px; padding: 6px 9px 7px; border-radius: 10px; background: #fbfaf7; color: var(--ink); box-shadow: 0 4px 10px rgba(0,0,0,.3); border-top: 4px solid var(--state); text-align: left; transition: transform .2s; }
+.rb .mini::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; margin-left: -6px; background: #fbfaf7; transform: rotate(45deg); }
+.rb .room:hover .mini, .rb .room.sel .mini { transform: translateX(-50%) translateY(-6px) scale(1.06); }
+.rb .mini-top { display: flex; align-items: center; gap: 6px; }
+.rb .pill { font-size: 10px; font-weight: 800; letter-spacing: .03em; color: #fff; background: var(--state); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.rb .mini-name { font-size: 12.5px; font-weight: 700; margin-top: 4px; white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.rb .mini-dates { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rb .mini-flag { display: inline-block; margin-top: 3px; font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 1px 6px; }
+.rb .liftpanel { width: 156px; background: linear-gradient(180deg, #c9ccd8, #9ea2b5); border-radius: 18px; padding: 14px 12px; color: var(--ink); box-shadow: inset 0 0 0 2px #e9ebf3, 0 16px 30px rgba(0,0,0,.35); display: grid; gap: 10px; }
+.rb .liftpanel .disp { background: #10131f; color: #ffcf6a; font-family: var(--display); font-weight: 800; font-size: 26px; text-align: center; border-radius: 10px; padding: 6px 0; text-shadow: 0 0 10px rgba(255,190,80,.7); }
+.rb .liftpanel .disp small { display: block; font-size: 10px; letter-spacing: .2em; color: #9ea3c2; text-shadow: none; }
+.rb .fbtn { display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 8px; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; color: var(--ink); white-space: nowrap; }
+.rb .fbtn .key { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 17px; background: radial-gradient(circle at 35% 30%, #ffffff, #d7d9e2 60%, #a9adbf); box-shadow: 0 3px 0 #7d8196, inset 0 0 0 2px #f4f5f9; transition: box-shadow .2s, transform .1s; }
+.rb .fbtn:active .key { transform: translateY(2px); box-shadow: 0 1px 0 #7d8196, inset 0 0 0 2px #f4f5f9; }
+.rb .fbtn.on .key { color: #3b2c0f; background: radial-gradient(circle at 35% 30%, #fff4cf, #f0cf7d 60%, #c39a3d); box-shadow: 0 3px 0 #8a6a24, 0 0 16px rgba(255,200,90,.8); }
+.rb .fbtn small { display: block; font-size: 11px; color: #3e4458; font-variant-numeric: tabular-nums; }
+.rb .fbtn .found { display: inline-block; margin-left: 4px; font-size: 10px; font-weight: 800; color: #fff; background: var(--busy); border-radius: 999px; padding: 0 6px; }
+
+/* ===== Részletkártya ===== */
+.rb-backdrop { position: fixed; inset: 0; background: rgba(12,14,28,.55); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 1050; }
+.rb-backdrop.on { opacity: 1; pointer-events: auto; }
+.rb-card { --busy: #d24a5c; --pending: #e7a33a; --free: #3daa78; --clean: #4d8fd8; --block: #8a8f99; --ink: #1a1f2f; --muted: #5d6476;
+  position: fixed; z-index: 1051; left: 50%; top: 50%; width: min(410px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; transform: translate(-50%, -50%);
+  background: #fbfaf7; color: var(--ink); border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.5); display: none; font-family: "Figtree", "Segoe UI", system-ui, sans-serif; }
+.rb-card.on { display: block; }
+.rb-card.st-free { --state: var(--free); } .rb-card.st-busy { --state: var(--busy); } .rb-card.st-pending { --state: var(--pending); } .rb-card.st-clean { --state: var(--clean); } .rb-card.st-block { --state: var(--block); }
+.rb-card header { padding: 18px 20px 14px; border-radius: 18px 18px 0 0; color: #fff; background: linear-gradient(135deg, var(--state), color-mix(in srgb, var(--state) 70%, #1a1f2f)); position: relative; }
+.rb-card header .no { font-family: "Bricolage Grotesque", "Segoe UI", sans-serif; font-weight: 800; font-size: 34px; line-height: 1; }
+.rb-card header .type { font-size: 13px; opacity: .92; margin-top: 4px; }
+.rb-card header .hpill { position: absolute; right: 16px; top: 18px; background: rgba(255,255,255,.22); border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+.rb-card .x { position: absolute; right: 12px; bottom: 12px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(255,255,255,.2); color: #fff; cursor: pointer; font-size: 16px; }
+.rb-card .body { padding: 16px 20px 20px; display: grid; gap: 14px; }
+.rb-card .guest { font-family: "Bricolage Grotesque", "Segoe UI", sans-serif; font-size: 22px; font-weight: 700; margin: 0; }
+.rb-card .period { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; background: #f0eee7; border-radius: 12px; padding: 10px 12px; }
+.rb-card .period div { font-size: 12px; color: var(--muted); }
+.rb-card .period b { display: block; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rb-card .period .n { font-weight: 800; font-size: 13px; text-align: center; }
+.rb-card .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+.rb-card .kv div { font-size: 12px; color: var(--muted); }
+.rb-card .kv b { display: block; font-size: 14px; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.rb-card .note { font-size: 13px; background: #fff6e0; border-left: 3px solid var(--pending); padding: 8px 10px; border-radius: 6px; }
+.rb-card .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-btn { border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer; background: #1a1f2f; color: #fff; text-decoration: none; display: inline-block; }
+.rb-btn:hover { color: #fff; filter: brightness(1.1); }
+.rb-btn.ghost { background: #e9e7df; color: #1a1f2f; }
+.rb-btn.ok { background: #3daa78; }
+.rb-btn[disabled] { opacity: .6; cursor: wait; }
+.rb-card .move { display: flex; gap: 8px; align-items: center; }
+.rb-card .move select { flex: 1; height: 38px; border-radius: 10px; border: 1px solid #d5d2c7; padding: 0 10px; font: inherit; background: #fff; color: var(--ink); }
+.rb-card .muted { color: var(--muted); font-size: 13px; margin: 0; }
+.rb-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); background: #fbfaf7; color: #1a1f2f; padding: 10px 16px; border-radius: 12px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,.4); opacity: 0; transition: opacity .25s, transform .25s; z-index: 1060; pointer-events: none; max-width: calc(100vw - 32px); }
+.rb-toast.on { opacity: 1; transform: translateX(-50%); }
+.rb-toast.err { background: #fde8eb; color: #8a1c2c; }
+
+@media (max-width: 760px) {
+  .rb .cwrap { grid-template-columns: 1fr; }
+  .rb .liftpanel { width: auto; grid-template-columns: repeat(6, auto); justify-content: start; overflow-x: auto; }
+  .rb .liftpanel .disp, .rb .fbtn small { display: none; }
+  .rb .fbtn { grid-template-columns: 44px; }
+  .rb .cstage { height: 440px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rb .hanger, .rb .hanger.drop { animation: none; transform: rotate(4deg); }
+  .rb .leaf, .rb .building, .rb .slate, .rb .plane, .rb .dleaf, .rb .room, .rb .mini { transition-duration: .01s; }
+  .rb .view.on { animation: none; }
+}

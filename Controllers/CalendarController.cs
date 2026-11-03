@@ -12,21 +12,24 @@ namespace foglalas.Controllers;
 /// jóváhagyása/elutasítása, kézi zárolások kezelése.
 /// </summary>
 [Authorize]
-public class CalendarController : Controller
+public partial class CalendarController : Controller
 {
     private readonly AppDbContext _db;
     private readonly IActivityLogger _log;
     private readonly BookingMailer _mailer;
     private readonly BookingEngine _engine;
     private readonly CurrentWorkspaceService _workspace;
+    private readonly RoomAssignmentService _rooms;
 
-    public CalendarController(AppDbContext db, IActivityLogger log, BookingMailer mailer, BookingEngine engine, CurrentWorkspaceService workspace)
+    public CalendarController(AppDbContext db, IActivityLogger log, BookingMailer mailer, BookingEngine engine,
+        CurrentWorkspaceService workspace, RoomAssignmentService rooms)
     {
         _db = db;
         _log = log;
         _mailer = mailer;
         _engine = engine;
         _workspace = workspace;
+        _rooms = rooms;
     }
 
     public async Task<IActionResult> Index(int? apartmentId, int? year, int? month)
@@ -40,6 +43,7 @@ public class CalendarController : Controller
             Month = month is >= 1 and <= 12 ? month.Value : today.Month,
             Apartments = await _db.Apartments
                 .Where(a => a.WorkspaceId == workspaceId)
+                .Include(a => a.Property)
                 .OrderBy(a => a.Name)
                 .ToListAsync()
         };
@@ -47,6 +51,7 @@ public class CalendarController : Controller
         vm.PendingBookings = await _db.Bookings
             .Where(b => b.WorkspaceId == workspaceId && b.Status == BookingStatus.Pending)
             .Include(b => b.Apartment).ThenInclude(a => a!.Property)
+            .Include(b => b.RoomUnits).ThenInclude(x => x.RoomUnit)
             .OrderBy(b => b.StartDate)
             .ToListAsync();
 
@@ -73,8 +78,17 @@ public class CalendarController : Controller
             .Where(b => b.ApartmentId == vm.Selected.Id
                         && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
                         && b.StartDate < gridEnd && gridStart < b.EndDate)
+            .Include(b => b.RoomUnits).ThenInclude(x => x.RoomUnit)
             .OrderBy(b => b.StartDate)
             .ToListAsync();
+
+        // Szobaszámos szobatípusnál: a típus szobái és foglalásonként a kiosztható (szabad) szobák.
+        vm.Rooms = await _db.RoomUnits.AsNoTracking()
+            .Where(r => r.ApartmentId == vm.Selected.Id && r.IsActive)
+            .OrderBy(r => r.SortOrder)
+            .ToListAsync();
+        if (vm.Rooms.Count > 0)
+            vm.FreeRooms = await _rooms.FreeRoomsForAsync(vm.Selected.Id, vm.MonthBookings);
 
         vm.MonthBlocks = await _db.CalendarBlocks
             .Where(x => x.ApartmentId == vm.Selected.Id && x.StartDate < gridEnd && gridStart < x.EndDate)
@@ -574,14 +588,75 @@ public class CalendarController : Controller
         booking.CleaningMinutes = BookingEngine.EffectiveCleaningMinutes(booking.Apartment!);
         booking.CleaningTiming = BookingEngine.EffectiveCleaningTiming(booking.Apartment!);
         booking.CleaningOffsetMinutes = BookingEngine.EffectiveCleaningOffset(booking.Apartment!);
+        // Szobaszámos szobatípusnál a hiányzó szobák automatikusan kiosztódnak (később módosítható).
+        var assigned = await _rooms.AutoAssignAsync(booking);
         await _db.SaveChangesAsync();
 
         await _mailer.SendAsync(booking, EmailTemplateType.BookingConfirmed);
         await _log.InfoAsync("CalendarController.Approve", "Confirm",
             $"Foglalás jóváhagyva: {booking.BookingNumber} (#{booking.Id}, {booking.LastName} {booking.FirstName}, {booking.StartDate}–{booking.EndDate}).");
 
-        TempData["Message"] = "Foglalás jóváhagyva, a vendég emailben értesült. A takarítási blokk bekerült a naptárba.";
-        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!);
+        return Done(returnUrl,
+            "Foglalás jóváhagyva, a vendég emailben értesült. A takarítási blokk bekerült a naptárba."
+            + (assigned.Assigned.Count > 0 ? $" Kiosztott szoba: {string.Join(", ", assigned.Assigned)}." : ""),
+            assigned.Missing > 0
+                ? $"{assigned.Missing} szobát nem lehetett automatikusan kiosztani, mert az időszakra nincs szabad szoba ebből a típusból. A foglalás részleteinél kézzel rendelhetsz hozzá szobát."
+                : null);
+    }
+
+    // ---------- Szobák kiosztása (szobaszámos szobatípusnál) ----------
+
+    /// <summary>A foglalás szobáinak kézi beállítása a nap-panelből (a teljes lista cseréje;
+    /// üres lista = a hozzárendelés törlése).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AssignRooms(int id, List<int> roomUnitIds, string? returnUrl)
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var back = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!;
+
+        var booking = await _db.Bookings.FirstOrDefaultAsync(b =>
+            b.Id == id && b.WorkspaceId == workspaceId
+            && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed));
+        if (booking is null) return NotFound();
+
+        var error = await _rooms.AssignAsync(booking, roomUnitIds);
+        if (error is not null)
+            return Done(back, null, error);
+        await _db.SaveChangesAsync();
+
+        var names = await _db.BookingRoomUnits.Where(x => x.BookingId == id)
+            .OrderBy(x => x.RoomUnit!.SortOrder).Select(x => x.RoomUnit!.Name).ToListAsync();
+        await _log.InfoAsync("CalendarController.AssignRooms", "Update",
+            $"Szobakiosztás: {booking.BookingNumber} (#{booking.Id}) → {(names.Count > 0 ? string.Join(", ", names) : "nincs szoba")}.");
+        return Done(back, names.Count > 0
+            ? $"Szoba hozzárendelve: {string.Join(", ", names)}."
+            : "A szoba-hozzárendelés törölve.");
+    }
+
+    /// <summary>A foglalás hiányzó szobáinak automatikus kiosztása (az első szabad szobákkal).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AutoAssignRooms(int id, string? returnUrl)
+    {
+        var workspaceId = await _workspace.GetIdAsync();
+        var back = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!;
+
+        var booking = await _db.Bookings.FirstOrDefaultAsync(b =>
+            b.Id == id && b.WorkspaceId == workspaceId
+            && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed));
+        if (booking is null) return NotFound();
+
+        var result = await _rooms.AutoAssignAsync(booking);
+        await _db.SaveChangesAsync();
+
+        if (result.Assigned.Count > 0)
+            await _log.InfoAsync("CalendarController.AutoAssignRooms", "Update",
+                $"Automatikus szobakiosztás: {booking.BookingNumber} (#{booking.Id}) → {string.Join(", ", result.Assigned)}.");
+        return Done(back,
+            result.Assigned.Count > 0 ? $"Kiosztott szoba: {string.Join(", ", result.Assigned)}."
+            : result.Missing > 0 ? null : "A foglalásnak már minden szobája ki van osztva.",
+            result.Missing > 0 ? "Erre az időszakra nincs több szabad szoba ebből a típusból." : null);
     }
 
     [HttpPost]
@@ -613,22 +688,66 @@ public class CalendarController : Controller
     /// <summary>Jóváhagyott/függő foglalás törlése a partner által (pl. vendég kérésére).</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Cancel(int id, string? returnUrl)
+    public async Task<IActionResult> Cancel(int id, decimal? refundAmount, string? returnUrl,
+        [FromServices] StripeConnectService connect)
     {
         var workspaceId = await _workspace.GetIdAsync();
+        var back = Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!;
 
-        var booking = await _db.Bookings.FirstOrDefaultAsync(b =>
-            b.Id == id && b.WorkspaceId == workspaceId
-            && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed));
+        var booking = await _db.Bookings
+            .Include(b => b.Apartment).ThenInclude(a => a!.Property).ThenInclude(p => p!.HostUnit)
+            .Include(b => b.Workspace)
+            .FirstOrDefaultAsync(b =>
+                b.Id == id && b.WorkspaceId == workspaceId
+                && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed));
         if (booking is null) return NotFound();
 
+        // Kártyával kifizetett foglalás: a partner lemondásakor alapból a teljes befizetett
+        // összeg visszajár (nem a vendég hibája), de az összeg kézzel felülírható.
+        var refundable = booking.PaidAmount - booking.RefundedAmount;
+        var refunded = 0m;
+        if (refundable > 0)
+        {
+            var amount = Math.Clamp(refundAmount ?? refundable, 0, refundable);
+            if (amount > 0)
+            {
+                var payment = await connect.PaymentForAsync(booking);
+                if (payment is null)
+                {
+                    TempData["Error"] = "Ehhez a foglaláshoz nem található online fizetés, így a visszatérítés nem indítható.";
+                    return LocalRedirect(back);
+                }
+                try
+                {
+                    refunded = await connect.RefundAsync(payment, amount, $"Partner lemondása – {booking.BookingNumber}");
+                }
+                catch (Stripe.StripeException ex)
+                {
+                    await _log.ErrorAsync("CalendarController.Cancel", "RefundError", $"Visszatérítés sikertelen: #{booking.Id}", ex);
+                    TempData["Error"] = "A visszatérítés nem sikerült, ezért a foglalást nem töröltük: " + ex.StripeError?.Message;
+                    return LocalRedirect(back);
+                }
+            }
+        }
+
+        var now = DateTime.UtcNow;
         booking.Status = BookingStatus.Cancelled;
-        booking.DecidedAtUtc = DateTime.UtcNow;
+        booking.DecidedAtUtc = now;
+        booking.CancelledAtUtc = now;
+        booking.CancelledByGuest = false;
+        booking.RefundedAmount += refunded;
+        if (booking.PaidAmount > 0) booking.CancellationFee = booking.PaidAmount - booking.RefundedAmount;
         await _db.SaveChangesAsync();
 
-        await _log.InfoAsync("CalendarController.Cancel", "Cancel", $"Foglalás törölve: #{booking.Id}.");
-        TempData["Message"] = "Foglalás törölve — az időszak újra szabad.";
-        return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : Url.Action(nameof(Index))!);
+        var currency = booking.Apartment?.Property?.Currency ?? Currency.HUF;
+        if (booking.PaidAmount > 0)
+            await _mailer.SendAsync(booking, EmailTemplateType.BookingCancelled);
+        await _log.InfoAsync("CalendarController.Cancel", "Cancel",
+            $"Foglalás törölve: #{booking.Id}" + (refunded > 0 ? $", visszatérítve {Labels.FormatMoney(refunded, currency)}." : "."));
+        TempData["Message"] = booking.PaidAmount > 0
+            ? $"Foglalás törölve — az időszak újra szabad. Visszatérítve: {Labels.FormatMoney(refunded, currency)}, a vendég emailben értesült."
+            : "Foglalás törölve — az időszak újra szabad.";
+        return LocalRedirect(back);
     }
 
     [HttpPost]

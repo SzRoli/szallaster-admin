@@ -28,7 +28,14 @@ public enum BookingStatus
     Rejected = 2,
 
     /// <summary>Törölt/visszamondott foglalás.</summary>
-    Cancelled = 3
+    Cancelled = 3,
+
+    /// <summary>A vendég kártyás fizetésre ment át — a szobát a HoldExpiresAtUtc időpontig
+    /// ideiglenesen lefoglaljuk. Sikeres fizetéskor Confirmed lesz, különben PaymentExpired.</summary>
+    AwaitingPayment = 4,
+
+    /// <summary>A vendég nem fizetett (megszakította, vagy lejárt a fizetési idő) — a szoba felszabadult.</summary>
+    PaymentExpired = 5
 }
 
 /// <summary>
@@ -164,6 +171,44 @@ public class Booking
     /// <summary>Mikor ment ki az értékelés-kérő email — null, amíg még nem küldtük ki
     /// (a job csak jóváhagyott, már lezárult és korábban el nem küldött foglalásokra küld).</summary>
     public DateTime? ReviewRequestSentAtUtc { get; set; }
+
+    // --- Online fizetés és lemondás ---
+
+    /// <summary>Mit választott a vendég a véglegesítéskor: jóváhagyás kérése, 50% foglaló vagy teljes összeg.</summary>
+    public PaymentChoice PaymentChoice { get; set; } = PaymentChoice.Approval;
+
+    /// <summary>A kártyás fizetésre váró foglalás eddig tartja lefoglalva a szobát (AwaitingPayment).</summary>
+    public DateTime? HoldExpiresAtUtc { get; set; }
+
+    /// <summary>Ebből a foglalási sorból ténylegesen befizetett összeg (csoportos foglalásnál a sor része).</summary>
+    public decimal PaidAmount { get; set; }
+
+    public DateTime? PaidAtUtc { get; set; }
+
+    /// <summary>A vendég által választott foglalási feltételek (pl. teljes visszatérítés) — pillanatkép.</summary>
+    public BookingConditions Conditions { get; set; }
+
+    /// <summary>A foglaláskor érvényes lemondási sávok JSON-ként (lásd CancellationPolicy) — pillanatkép,
+    /// hogy a szabály későbbi módosítása ne írja át a már megkötött foglalást.</summary>
+    public string? CancellationTiersJson { get; set; }
+
+    /// <summary>Lemondáskor megtartott összeg (legfeljebb a befizetett összeg).</summary>
+    public decimal? CancellationFee { get; set; }
+
+    /// <summary>A vendégnek eddig visszautalt összeg.</summary>
+    public decimal RefundedAmount { get; set; }
+
+    public DateTime? CancelledAtUtc { get; set; }
+
+    /// <summary>A vendég mondta-e le (a lemondó linkről), vagy a partner az adminból.</summary>
+    public bool CancelledByGuest { get; set; }
+
+    /// <summary>Egyedi token a vendég lemondó linkjéhez — csak kifizetett foglalásnál jön létre.</summary>
+    [MaxLength(64)]
+    public string? CancelToken { get; set; }
+
+    /// <summary>A foglaláshoz rendelt konkrét szobák (csak szobaszámokkal felvett szobatípusnál).</summary>
+    public ICollection<BookingRoomUnit> RoomUnits { get; set; } = new List<BookingRoomUnit>();
 }
 
 /// <summary>Kézi zárolás a naptárban (pl. karbantartás, saját használat).</summary>

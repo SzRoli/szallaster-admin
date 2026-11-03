@@ -5,6 +5,7 @@ using foglalas.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace foglalas.Controllers;
 
@@ -22,9 +23,11 @@ public class PropertiesController : Controller
     private readonly IActivityLogger _log;
     private readonly PhotoStorage _photos;
     private readonly CurrentWorkspaceService _workspace;
+    private readonly AppOptions _app;
 
-    public PropertiesController(AppDbContext db, IActivityLogger log, PhotoStorage photos, CurrentWorkspaceService workspace)
+    public PropertiesController(AppDbContext db, IActivityLogger log, PhotoStorage photos, CurrentWorkspaceService workspace, IOptions<AppOptions> app)
     {
+        _app = app.Value;
         _db = db;
         _log = log;
         _photos = photos;
@@ -126,6 +129,7 @@ public class PropertiesController : Controller
                 .Include(x => x.Rooms.OrderBy(r => r.Id)).ThenInclude(r => r.Beds)
                 .Include(x => x.Rooms).ThenInclude(r => r.Photos.OrderBy(p => p.SortOrder))
                 .Include(x => x.Rooms).ThenInclude(r => r.Amenities)
+                .Include(x => x.Rooms).ThenInclude(r => r.RoomUnits)
                 .Include(x => x.Rooms).ThenInclude(r => r.Spaces.OrderBy(s => s.SortOrder)).ThenInclude(s => s.Beds)
                 .Include(x => x.Rooms).ThenInclude(r => r.Spaces).ThenInclude(s => s.Photos.OrderBy(p => p.SortOrder))
                 .FirstOrDefaultAsync();
@@ -149,9 +153,21 @@ public class PropertiesController : Controller
             .Select(d => d.ToString("yyyy-MM-dd"))
             .ToList();
 
+        var workspace = await _db.Workspaces.FirstAsync(w => w.Id == workspaceId);
+        if (!workspace.StripeChargesEnabled && !string.IsNullOrWhiteSpace(workspace.StripeAccountId))
+        {
+            try { await HttpContext.RequestServices.GetRequiredService<StripeConnectService>().RefreshAsync(workspace); }
+            catch (Stripe.StripeException) { /* a varázsló Stripe nélkül is működik — csak a kártyás mód marad tiltva */ }
+        }
+
         var bootstrap = new
         {
             property = property is null ? null : SerializeProperty(property),
+            payments = new
+            {
+                stripeReady = workspace.StripeChargesEnabled && !string.IsNullOrWhiteSpace(workspace.StripeAccountId),
+                settingsUrl = Url.Action("Index", "Settings")
+            },
             hosts = hosts.Select(h => new
             {
                 h.Id, h.OfficialName, h.TaxNumber, h.NtakRegNumber, h.NtakAccommodationType,
@@ -169,6 +185,26 @@ public class PropertiesController : Controller
 
         ViewBag.Bootstrap = JsonSerializer.Serialize(bootstrap, JsonOpts);
         return View(property);
+    }
+
+    /// <summary>A varázsló jobb oldali élő előnézetének címe: a szállás valódi vendégoldali
+    /// oldala (szallaster.hu/s/{partner}/apartman/{id}) egy aláírt előnézeti kulccsal, hogy a
+    /// még nem élesített szállás is megnyíljon. A kulcs 12 óráig érvényes; a varázsló lejárat
+    /// előtt újat kér. Ha nincs beállítva a közös titok, url = null (az előnézet kikapcsol).</summary>
+    public async Task<IActionResult> PreviewUrl(int id)
+    {
+        var property = await OwnedAsync(id);
+        if (property is null) return NotFound();
+        var baseUrl = (_app.BaseUrl ?? "").TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(_app.PreviewSecret) || baseUrl.Length == 0)
+            return Json(new { url = (string?)null });
+
+        var token = PreviewTokens.Create(_app.PreviewSecret, property.WorkspaceId, property.Id, DateTimeOffset.UtcNow.AddHours(12));
+        return Json(new
+        {
+            url = $"{baseUrl}/s/{property.WorkspaceId}/apartman/{property.Id}?preview={Uri.EscapeDataString(token)}",
+            expiresInMinutes = 12 * 60
+        });
     }
 
     /// <summary>A friss vendéglátó egység-lista a varázsló "Vendéglátó" lépésének — ha a partner
@@ -493,6 +529,30 @@ public class PropertiesController : Controller
         if (dto.Rooms.Count == 0)
             return Json(new { ok = false, errors = new { rooms = "Legalább egy foglalható egység szükséges." } });
 
+        // Szobaszámok: szobatípusonként feldolgozva, és a szálláshelyen belül egyedinek kell lenniük.
+        var roomNumbers = new List<string>[dto.Rooms.Count];
+        var roomNumberErrors = new Dictionary<string, string>();
+        var usedNumbers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < dto.Rooms.Count; i++)
+        {
+            roomNumbers[i] = new();
+            if (property.IsSingleUnit) continue;
+            roomNumbers[i] = RoomUnits.Parse(dto.Rooms[i].RoomNumbers, out var parseError);
+            if (parseError is not null) { roomNumberErrors[$"rooms.{i}.roomNumbers"] = parseError; continue; }
+            foreach (var number in roomNumbers[i])
+            {
+                if (usedNumbers.TryGetValue(number, out var other) && other != i)
+                {
+                    roomNumberErrors[$"rooms.{i}.roomNumbers"] =
+                        $"A(z) „{number}” szobaszám már szerepel itt: {(string.IsNullOrWhiteSpace(dto.Rooms[other].Name) ? $"{other + 1}. szoba" : dto.Rooms[other].Name)}.";
+                    break;
+                }
+                usedNumbers[number] = i;
+            }
+        }
+        if (roomNumberErrors.Count > 0)
+            return Json(new { ok = false, errors = roomNumberErrors });
+
         // --- Szobák (foglalható egységek) upsert + törlés ---
         var keepIds = dto.Rooms.Where(r => r.Id > 0).Select(r => r.Id).ToHashSet();
         foreach (var room in property.Rooms.Where(r => !keepIds.Contains(r.Id)).ToList())
@@ -558,8 +618,12 @@ public class PropertiesController : Controller
             foreach (var amenityId in wantedAmenities.Where(idw => room.Amenities.All(a => a.AmenityId != idw)))
                 room.Amenities.Add(new ApartmentAmenity { AmenityId = amenityId });
 
+            var clientIndex = dto.Rooms.IndexOf(roomDto);
+            if (!property.IsSingleUnit)
+                await RoomUnits.SyncAsync(_db, room, roomNumbers[clientIndex]);
+
             await _db.SaveChangesAsync();
-            savedRooms.Add(new { clientIndex = dto.Rooms.IndexOf(roomDto), id = room.Id });
+            savedRooms.Add(new { clientIndex, id = room.Id, unitCount = room.UnitCount });
         }
 
         // --- Apartmanház helyiségei (bemutató, nem foglalható) ---
@@ -686,7 +750,32 @@ public class PropertiesController : Controller
         property.HouseRules = dto.HouseRules;
         property.ConditionPricesJson = ConditionPrice.Serialize(dto.Prices);
 
+        // Lemondási sávok: a „0 nap” sor kötelező, a díj az érkezéshez közeledve nem csökkenhet.
+        var errors = new Dictionary<string, string>();
+        var tiers = CancellationPolicy.ParseMap(property.CancellationTiersJson);
+        foreach (var flag in CancellationPolicy.EditableFlags)
+        {
+            if (!dto.CancellationTiers.TryGetValue(flag, out var sent) || sent is null) continue;
+            var normalized = CancellationPolicy.Normalize(sent);
+            if (CancellationPolicy.Validate(normalized) is string problem)
+                errors[$"tiers{flag}"] = problem;
+            else
+                tiers[flag] = normalized;
+        }
+        property.CancellationTiersJson = CancellationPolicy.SerializeMap(tiers);
+
+        // Kártyás fizetés csak összekötött, aktív Stripe-fiókkal kapcsolható be.
+        if (Enum.IsDefined(dto.BookingMode))
+        {
+            var stripeReady = await _db.Workspaces.AnyAsync(w => w.Id == workspaceId && w.StripeChargesEnabled && w.StripeAccountId != null);
+            if (dto.BookingMode != BookingMode.ApprovalOnly && !stripeReady)
+                errors["bookingMode"] = "A kártyás foglaláshoz előbb kösd össze a Stripe-fiókodat a Beállítások oldalon.";
+            else
+                property.BookingMode = dto.BookingMode;
+        }
+
         await TouchAsync(property, 10);
+        if (errors.Count > 0) return Json(new { ok = false, errors });
         return Json(new { ok = true });
     }
 
@@ -1057,6 +1146,8 @@ public class PropertiesController : Controller
         },
         mealPrices = p.MealPrices(),
         conditionPrices = p.ConditionPrices(),
+        bookingMode = (int)p.BookingMode,
+        cancellationTiers = CancellationPolicy.ParseMap(p.CancellationTiersJson),
         p.FreeChildAgeLimit,
         ratePlans = p.RatePlans.Where(r => !r.IsDayOverride).OrderBy(r => r.Id).Select(r => new
         {
@@ -1070,6 +1161,7 @@ public class PropertiesController : Controller
         units = p.Rooms.OrderBy(r => r.Id).Select(r => new
         {
             r.Id, r.Name, r.ShortDescription, r.Description, r.SizeSqm, r.UnitCount,
+            roomNumbers = RoomUnits.FormatActive(r),
             r.HasPrivateBathroom, r.HasPrivateWc, r.HasBalcony,
             r.ExtraCotCount, r.ExtraBedAllowed, r.IsActive,
             meals = (int)r.MealOptions,

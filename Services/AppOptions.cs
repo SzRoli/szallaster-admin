@@ -17,4 +17,9 @@ public class AppOptions
 
     /// <summary>A support postafiók címe — ide megy a hibajelentő widget üzenete.</summary>
     public string SupportEmail { get; set; } = "";
+
+    /// <summary>Közös titok a szálláshely-varázsló élő előnézetéhez (lásd <see cref="PreviewTokens"/>):
+    /// ezzel írjuk alá a még nem élesített szállás vendégoldali linkjét. A foglalas projekt
+    /// App:PreviewSecret beállításával meg kell egyeznie. Üresen hagyva nincs élő előnézet.</summary>
+    public string PreviewSecret { get; set; } = "";
 }

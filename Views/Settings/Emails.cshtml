@@ -33,6 +33,8 @@
                             EmailTemplateType.BookingRejected => "Akkor megy ki, ha elutasítod a foglalást — az indoklásoddal együtt.",
                             EmailTemplateType.ReviewRequest => "Akkor megy ki, amikor a vendég tartózkodása véget ért — csak jóváhagyott, le nem mondott foglalásra.",
                             EmailTemplateType.CleaningReminder => "Akkor megy ki a TAKARÍTÓNAK (nem a vendégnek), a takarítás kezdete előtt — a naptár-szabályban beállított idővel.",
+                            EmailTemplateType.BookingPaid => "Akkor megy ki, amikor a vendég kártyával kifizette a foglalást (50% vagy teljes összeg) — jóváhagyás nélkül végleges. Benne a lemondó link.",
+                            EmailTemplateType.BookingCancelled => "Akkor megy ki, amikor egy kártyával kifizetett foglalást lemondanak — a visszatérített összeggel.",
                             _ => ""
                         })
                     </p>

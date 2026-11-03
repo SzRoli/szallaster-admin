@@ -97,6 +97,9 @@ public class ApartmentEditVm
     [Range(1, 500)]
     public int UnitCount { get; set; } = 1;
 
+    /// <summary>Szobaszámok szövegesen („101-108, 201”) — megadásuk esetén a darabszám ebből adódik.</summary>
+    public string? RoomNumbers { get; set; }
+
     public bool IsActive { get; set; } = true;
     public bool OffersBabyCot { get; set; }
 

@@ -144,6 +144,12 @@ public class Property
     [MaxLength(1000)]
     public string? ConditionPricesJson { get; set; }
 
+    /// <summary>Foglalási mód: csak jóváhagyásos, csak kártyás fizetéses, vagy mindkettő (a vendég választ).</summary>
+    public BookingMode BookingMode { get; set; } = BookingMode.ApprovalOnly;
+
+    /// <summary>Lemondási sávok feltételenként (BookingConditions flag → sávok) JSON-ként — lásd CancellationPolicy.</summary>
+    public string? CancellationTiersJson { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public bool OffersBabyCot { get; set; }

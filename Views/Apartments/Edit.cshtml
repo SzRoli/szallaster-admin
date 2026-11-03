@@ -59,6 +59,15 @@
                         <input asp-for="UnitCount" type="number" min="1" max="500" class="form-control" />
                         <div class="form-text">Ennyi foglalható belőle egyszerre, egy időszakra.</div>
                     </div>
+                    @if (Model.PropertyId.HasValue && foglalas.Controllers.ApartmentsController.MultiRoomTypes.Contains(Model.Type))
+                    {
+                        <div class="col-md-8">
+                            <label class="form-label" asp-for="RoomNumbers">Szobaszámok <span class="text-muted small">— nem kötelező</span></label>
+                            <input asp-for="RoomNumbers" class="form-control" placeholder="pl. 101-108, 201, 202" />
+                            <span asp-validation-for="RoomNumbers" class="text-danger small"></span>
+                            <div class="form-text">Vesszővel elválasztva, a „101-108” a teljes tartomány. Megadásuk esetén a darabszám a szobák száma lesz, és a naptárban a foglalásokhoz szobát rendelhetsz.</div>
+                        </div>
+                    }
                     <div class="col-md-4 d-flex align-items-center">
                         <div class="form-check form-switch mt-4">
                             <input asp-for="IsActive" class="form-check-input" type="checkbox" />

@@ -34,7 +34,7 @@ public static class AiDataSchema
         vProperties AS (
             SELECT p.Id, p.WorkspaceId, p.Name,
                    CASE p.Type WHEN 0 THEN 'Apartman' WHEN 1 THEN 'Faház' WHEN 2 THEN 'Nyaraló'
-                               WHEN 3 THEN 'Panzió' WHEN 4 THEN 'Vendégház' WHEN 5 THEN 'Apartmanház'
+                               WHEN 3 THEN 'Panzió' WHEN 4 THEN 'Vendégház' WHEN 5 THEN 'Apartmanház' WHEN 6 THEN 'Szálloda'
                                ELSE 'Egyéb' END AS TypeName,
                    p.ShortDescription, p.Country, p.Zip, p.City, p.Street, p.HouseNumber,
                    p.Latitude, p.Longitude, p.ContactName, p.ContactEmail, p.ContactPhone,
@@ -51,7 +51,7 @@ public static class AiDataSchema
         vApartments AS (
             SELECT a.Id, a.WorkspaceId, a.PropertyId, a.Name, a.ShortDescription,
                    CASE a.Type WHEN 0 THEN 'Apartman' WHEN 1 THEN 'Faház' WHEN 2 THEN 'Nyaraló'
-                               WHEN 3 THEN 'Panzió' WHEN 4 THEN 'Vendégház' WHEN 5 THEN 'Apartmanház'
+                               WHEN 3 THEN 'Panzió' WHEN 4 THEN 'Vendégház' WHEN 5 THEN 'Apartmanház' WHEN 6 THEN 'Szálloda'
                                ELSE 'Egyéb' END AS TypeName,
                    a.UnitCount, a.IsActive, a.SizeSqm, a.BedroomCount, a.BathroomCount,
                    CASE a.PriceMode WHEN 1 THEN 'fő/éj' ELSE 'éjszaka' END AS PriceModeName,

@@ -19,7 +19,13 @@ public enum EmailTemplateType
 
     /// <summary>Takarítási emlékeztető: a takarítás kezdete előtt megy ki a TAKARÍTÓNAK
     /// (a naptár-szabályban megadott címre), benne a saját, tokenes takarítói naptárral.</summary>
-    CleaningReminder = 4
+    CleaningReminder = 4,
+
+    /// <summary>Sikeres kártyás fizetés: a foglalás jóváhagyás nélkül véglegesült (benne a lemondó link).</summary>
+    BookingPaid = 5,
+
+    /// <summary>Lemondás: a kifizetett foglalást lemondták, benne a visszatérített összeg.</summary>
+    BookingCancelled = 6
 }
 
 /// <summary>

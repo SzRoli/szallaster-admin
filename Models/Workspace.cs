@@ -32,6 +32,17 @@ public class Workspace
     /// <summary>Az értékelési felület ki/be kapcsolása ennek a munkaterületnek a publikus oldalán.</summary>
     public bool ReviewsEnabled { get; set; } = true;
 
+    /// <summary>A partner összekötött Stripe Express fiókja (acct_...) — ide utalódnak a vendégek
+    /// kártyás befizetései a platform Stripe-fiókján keresztül (destination charge).</summary>
+    [MaxLength(64)]
+    public string? StripeAccountId { get; set; }
+
+    /// <summary>A Stripe szerint fogadhat-e már kártyás fizetést (account.charges_enabled).</summary>
+    public bool StripeChargesEnabled { get; set; }
+
+    /// <summary>Kitöltötte-e a Stripe regisztrációt (account.details_submitted).</summary>
+    public bool StripeDetailsSubmitted { get; set; }
+
     public bool IsActive { get; set; } = true;
 
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

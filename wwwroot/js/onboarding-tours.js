@@ -428,7 +428,7 @@ window.OnboardingImageTours = {
      "w": 60.9,
      "h": 51.6,
      "title": "Szállástípus",
-     "html": "Ez határozza meg a további lépéseket: <strong>Apartman, Faház, Nyaraló</strong> = egyetlen foglalható egység; <strong>Vendégház, Panzió</strong> = több, külön foglalható szoba; <strong>Apartmanház</strong> = egy egység belső helyiségekkel."
+     "html": "Ez határozza meg a további lépéseket: <strong>Apartman, Faház, Nyaraló</strong> = egyetlen foglalható egység; <strong>Vendégház, Panzió, Szálloda</strong> = több, külön foglalható szoba(típus); <strong>Apartmanház</strong> = egy egység belső helyiségekkel."
     },
     {
      "x": 69.0,
@@ -630,7 +630,7 @@ window.OnboardingImageTours = {
   },
   {
    "image": "/images/sugo/wiz-rooms-gh.webp",
-   "title": "7. lépés – Szobák (vendégház, panzió)",
+   "title": "7. lépés – Szobák (vendégház, panzió, szálloda)",
    "hotspots": [
     {
      "x": 4.5,

@@ -25,6 +25,11 @@
     string CleaningTitleOf(CalendarVm.DayCell c) =>
         c.Cleanings.Any(t => t.Timing == CleaningTiming.AfterCheckOut) ? "Távozás után" : "Érkezés előtt";
 
+    // A foglaláshoz rendelt konkrét szobák (szobaszámos szobatípusnál).
+    var hasRooms = Model.Rooms.Any();
+    string RoomsOf(Booking b) => string.Join(", ", b.RoomUnits.Where(x => x.RoomUnit != null)
+        .OrderBy(x => x.RoomUnit!.SortOrder).Select(x => x.RoomUnit!.Name));
+
     // A napok adatai a kattintható panelhez (JSON-ként kerül az oldalra).
     var dayData = Model.Days.Select(c => new
     {
@@ -44,7 +49,7 @@
             name = $"{c.Booking.LastName} {c.Booking.FirstName}",
             email = c.Booking.Email,
             phone = c.Booking.Phone,
-            address = $"{c.Booking.Country}, {c.Booking.Zip} {c.Booking.City}, {c.Booking.Address}",
+            address = string.Join(", ", new[] { c.Booking.Country, $"{c.Booking.Zip} {c.Booking.City}".Trim(), c.Booking.Address }.Where(x => !string.IsNullOrWhiteSpace(x))),
             period = $"{c.Booking.StartDate:yyyy.MM.dd.} – {c.Booking.EndDate:yyyy.MM.dd.}",
             nights = c.Booking.EndDate.DayNumber - c.Booking.StartDate.DayNumber,
             guests = $"{c.Booking.Adults} felnőtt + {c.Booking.Children} gyerek" + (c.Booking.FreeChildren > 0 ? $" + {c.Booking.FreeChildren} ingyenes gyerek" : ""),
@@ -54,7 +59,22 @@
             source = Labels.Of(c.Booking.Source),
             arrival = c.Booking.ArrivalWindow,
             note = c.Booking.Note,
-            pending = c.Booking.Status == BookingStatus.Pending
+            pending = c.Booking.Status == BookingStatus.Pending,
+            paid = c.Booking.PaidAmount > 0 ? Labels.FormatMoney(c.Booking.PaidAmount, currency) + $" ({OnlinePayment.Label(c.Booking.PaymentChoice)})" : null,
+            remaining = c.Booking.PaidAmount > 0 && c.Booking.TotalPrice > c.Booking.PaidAmount
+                ? Labels.FormatMoney(c.Booking.TotalPrice - c.Booking.PaidAmount, currency) + (c.Booking.TouristTaxAmount > 0 ? " + IFA a helyszínen" : "")
+                : null,
+            refundable = c.Booking.PaidAmount - c.Booking.RefundedAmount,
+            refundableText = Labels.FormatMoney(c.Booking.PaidAmount - c.Booking.RefundedAmount, currency),
+            policy = c.Booking.PaidAmount > 0 ? CancellationPolicy.Describe(CancellationPolicy.Parse(c.Booking.CancellationTiersJson), c.Booking.StartDate) : null,
+            rooms = !hasRooms ? null : new
+            {
+                units = Math.Max(1, c.Booking.Units),
+                assigned = c.Booking.RoomUnits.Where(x => x.RoomUnit != null).OrderBy(x => x.RoomUnit!.SortOrder)
+                    .Select(x => new { id = x.RoomUnitId, name = x.RoomUnit!.Name }),
+                free = (Model.FreeRooms.TryGetValue(c.Booking.Id, out var fr) ? fr : new List<RoomUnit>())
+                    .Select(r => new { id = r.Id, name = r.Name })
+            }
         },
         block = c.Block == null ? null : new
         {
@@ -99,7 +119,13 @@
                         @foreach (var b in Model.PendingBookings)
                         {
                             <tr>
-                                <td>@b.Apartment?.Name</td>
+                                <td>
+                                    @b.Apartment?.Name@(b.Units > 1 ? $" × {b.Units}" : "")
+                                    @if (RoomsOf(b) is { Length: > 0 } pendingRooms)
+                                    {
+                                        <br /><span class="small text-muted">🚪 @pendingRooms</span>
+                                    }
+                                </td>
                                 <td>@b.StartDate.ToString("MM.dd.") – @b.EndDate.ToString("MM.dd.")</td>
                                 <td>
                                     @b.LastName @b.FirstName <span class="text-muted small">· @b.BookingNumber</span><br />
@@ -177,6 +203,11 @@
            asp-action="Index" asp-route-apartmentId="@Model.Selected?.Id" asp-route-year="@next.Year" asp-route-month="@next.Month">@honapok[next.Month] ›</a>
     </div>
     <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#bulkPricingModal">✏️ Tömeges árszerkesztés</button>
+    <button type="button" class="btn btn-primary btn-sm" onclick="window.openManualBooking()">➕ Foglalás rögzítése</button>
+    @if (hasRooms && Model.Selected?.Property?.Type is ApartmentType.Szalloda or ApartmentType.Panzio)
+    {
+        <a class="btn btn-outline-dark btn-sm" asp-action="RoomBoard" asp-route-propertyId="@Model.Selected?.PropertyId">🚪 Szobatábla</a>
+    }
 </div>
 
 @* ---- Havi rács ---- *@
@@ -251,7 +282,7 @@
                 {
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th>Időszak</th><th>Vendég</th><th>Státusz</th><th>Ár</th><th class="text-end"></th></tr></thead>
+                            <thead><tr><th>Időszak</th><th>Vendég</th>@if (hasRooms) { <th>Szoba</th> }<th>Státusz</th><th>Ár</th><th class="text-end"></th></tr></thead>
                             <tbody>
                                 @foreach (var b in Model.MonthBookings)
                                 {
@@ -261,6 +292,22 @@
                                             @b.LastName @b.FirstName <span class="text-muted small">· @b.BookingNumber</span><br />
                                             <a class="small" data-bs-toggle="collapse" href="#mb_@b.Id">részletek ▾</a>
                                         </td>
+                                        @if (hasRooms)
+                                        {
+                                            var assignedCount = b.RoomUnits.Count(x => x.RoomUnit != null);
+                                            <td>
+                                                @if (assignedCount > 0)
+                                                {
+                                                    <span>🚪 @RoomsOf(b)</span>
+                                                }
+                                                @if (assignedCount < Math.Max(1, b.Units))
+                                                {
+                                                    <span class="badge bg-warning-subtle text-dark" title="A foglalás részleteinél (kattints a napra) rendelhetsz hozzá szobát.">
+                                                        @(assignedCount == 0 ? "nincs kiosztva" : $"még {Math.Max(1, b.Units) - assignedCount} szoba")
+                                                    </span>
+                                                }
+                                            </td>
+                                        }
                                         <td>
                                             <span class="badge @(b.Status == BookingStatus.Confirmed ? "bg-danger" : "bg-warning text-dark")">@Labels.Of(b.Status)</span>
                                         </td>
@@ -274,7 +321,7 @@
                                         </td>
                                     </tr>
                                     <tr class="collapse" id="mb_@b.Id">
-                                        <td colspan="5" class="bg-light small">
+                                        <td colspan="@(hasRooms ? 6 : 5)" class="bg-light small">
                                             📧 @b.Email · 📞 @b.Phone · 📍 @b.Country, @b.Zip @b.City, @b.Address
                                             · @b.Adults felnőtt + @b.Children gyerek@(b.FreeChildren > 0 ? $" + {b.FreeChildren} ingyenes gyerek" : "") · Érkezés: @(b.ArrivalWindow ?? "-")
                                             @if (!string.IsNullOrWhiteSpace(b.Note))
@@ -360,6 +407,130 @@
 
 @* Antiforgery token a JS-ből épített űrlapokhoz. *@
 <div id="afToken" class="d-none">@Html.AntiForgeryToken()</div>
+
+@* ---- Kézi foglalásrögzítés (telefonos / emailes foglalás, másik csatorna) ---- *@
+@{
+    var mbApartments = Model.Apartments.Where(a => a.IsActive || a.Id == Model.Selected?.Id).Select(a => new
+    {
+        id = a.Id,
+        label = a.Property != null && !string.Equals(a.Property.Name, a.Name, StringComparison.OrdinalIgnoreCase)
+            ? $"{a.Property.Name} – {a.Name}" : a.Name,
+        unitCount = Math.Max(1, a.UnitCount)
+    }).OrderBy(a => a.label).ToList();
+}
+<div class="modal fade" id="manualBookingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">➕ Foglalás rögzítése</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="manualBookingForm" method="post" action="@Url.Action("CreateBooking", "Calendar")"
+                  data-quote-url="@Url.Action("ManualQuote", "Calendar")" novalidate>
+                @Html.AntiForgeryToken()
+                <div class="modal-body">
+                    <div class="hint text-muted small mb-3">Telefonon, emailben vagy másik csatornán érkezett foglalás felvétele. A foglalás azonnal <strong>Foglalt</strong> státuszú lesz, és a vendégoldalon is foglaltnak látszik.</div>
+
+                    <h6>Szállás és időszak</h6>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6">
+                            <label class="form-label small" for="mbApartment">Szoba / szobatípus</label>
+                            <select name="ApartmentId" id="mbApartment" class="form-select">
+                                @foreach (var a in mbApartments)
+                                {
+                                    <option value="@a.id" data-units="@a.unitCount">@a.label</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="mbStart">Érkezés</label>
+                            <input type="date" name="StartDate" id="mbStart" class="form-control" required />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="mbEnd">Távozás</label>
+                            <input type="date" name="EndDate" id="mbEnd" class="form-control" required />
+                        </div>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-6 col-md-3" id="mbUnitsCol">
+                            <label class="form-label small" for="mbUnits">Szobák száma</label>
+                            <input type="number" name="Units" id="mbUnits" class="form-control" min="1" value="1" />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="mbAdults">Felnőtt</label>
+                            <input type="number" name="Adults" id="mbAdults" class="form-control" min="1" value="2" />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small" for="mbChildren">Gyerek</label>
+                            <input type="number" name="Children" id="mbChildren" class="form-control" min="0" value="0" />
+                        </div>
+                        <div class="col-6 col-md-3 d-none" id="mbFreeCol">
+                            <label class="form-label small" for="mbFree" id="mbFreeLabel">Ingyenes gyerek</label>
+                            <input type="number" name="FreeChildren" id="mbFree" class="form-control" min="0" value="0" />
+                        </div>
+                    </div>
+                    <div id="mbAvail" class="small mb-2"></div>
+                    <div id="mbRoomsBox" class="mb-2 d-none">
+                        <label class="form-label small">Konkrét szoba <span class="text-muted">— üresen hagyva automatikusan kiosztjuk</span></label>
+                        <div id="mbRooms" class="row g-2"></div>
+                    </div>
+                    <div id="mbRuleBox" class="alert alert-warning py-2 small d-none">
+                        <div id="mbRuleText"></div>
+                        <div class="form-check mt-1 mb-0">
+                            <input class="form-check-input" type="checkbox" name="IgnoreRules" value="true" id="mbIgnoreRules" />
+                            <label class="form-check-label" for="mbIgnoreRules">Foglalási szabályok figyelmen kívül hagyása (a szabad szobák számát ez sem írja felül)</label>
+                        </div>
+                    </div>
+
+                    <h6 class="mt-3">Vendég</h6>
+                    <div class="row g-2 mb-2">
+                        <div class="col-md-6"><label class="form-label small">Vezetéknév *</label><input name="LastName" class="form-control" required maxlength="100" /></div>
+                        <div class="col-md-6"><label class="form-label small">Keresztnév *</label><input name="FirstName" class="form-control" required maxlength="100" /></div>
+                        <div class="col-md-6"><label class="form-label small">Telefon</label><input name="Phone" type="tel" class="form-control" maxlength="50" /></div>
+                        <div class="col-md-6"><label class="form-label small">Email</label><input name="Email" id="mbEmail" type="email" class="form-control" maxlength="256" /></div>
+                        <div class="col-md-3"><label class="form-label small">Ország</label><input name="Country" class="form-control" value="Magyarország" maxlength="100" /></div>
+                        <div class="col-md-2"><label class="form-label small">Irsz.</label><input name="Zip" class="form-control" maxlength="20" /></div>
+                        <div class="col-md-3"><label class="form-label small">Település</label><input name="City" class="form-control" maxlength="120" /></div>
+                        <div class="col-md-4"><label class="form-label small">Cím</label><input name="Address" class="form-control" maxlength="200" /></div>
+                        <div class="col-md-4"><label class="form-label small">Érkezés várható ideje</label><input name="ArrivalWindow" class="form-control" placeholder="pl. 15:00-16:00" maxlength="20" /></div>
+                        <div class="col-md-8"><label class="form-label small">Megjegyzés</label><input name="Note" class="form-control" maxlength="2000" /></div>
+                    </div>
+
+                    <h6 class="mt-3">Ár és forrás</h6>
+                    <div class="row g-2 mb-2 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label small" for="mbPrice">Szállásdíj (@Labels.Of(currency))</label>
+                            <input name="TotalPrice" id="mbPrice" type="text" inputmode="numeric" class="form-control money-input" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small" for="mbTax">Idegenforgalmi adó (@Labels.Of(currency))</label>
+                            <input name="TouristTaxAmount" id="mbTax" type="text" inputmode="numeric" class="form-control money-input" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small" for="mbSource">Honnan érkezett?</label>
+                            <select name="Source" id="mbSource" class="form-select">
+                                <option value="@((int)BookingSource.Manual)">Telefon / email / személyesen</option>
+                                <option value="@((int)BookingSource.BookingCom)">Booking.com</option>
+                                <option value="@((int)BookingSource.Airbnb)">Airbnb</option>
+                                <option value="@((int)BookingSource.Other)">Egyéb</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="mbPriceHint" class="small text-muted mb-2"></div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="SendEmail" value="true" id="mbSendEmail" />
+                        <label class="form-check-label" for="mbSendEmail">Visszaigazoló email küldése a vendégnek (a „Sikeres foglalás” sablonnal)</label>
+                    </div>
+                    <div id="mbError" class="alert alert-danger py-2 small mt-3 d-none"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Mégse</button>
+                    <button type="submit" class="btn btn-primary" id="mbSubmit">Foglalás rögzítése</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 @* ---- Tömeges árazás popup: egyszerű árszerkesztés (alapból) vagy árszabály-létrehozás ---- *@
 @{
@@ -485,6 +656,7 @@
     var APARTMENT_ID = @(Model.Selected?.Id ?? 0);
     var RETURN_URL = @Html.Raw(JsonSerializer.Serialize(returnUrl.ToString()));
     var CURRENCY_SUFFIX = @Html.Raw(JsonSerializer.Serialize(Labels.Of(currency)));
+    var UNIT_COUNT = @(Math.Max(1, Model.Selected?.UnitCount ?? 1));
 
     var drawer = document.getElementById("calDrawer");
     var backdrop = document.getElementById("calBackdrop");
@@ -510,7 +682,8 @@
     }
 
     function kv(label, value) {
-        if (!value) return null;
+        // Üres értéknél üres szövegcsomópont (nem null), hogy az appendChild ne dobjon kivételt.
+        if (!value) return document.createTextNode("");
         return h("div", { class: "cal-kv" }, [
             h("div", { class: "k", text: label }),
             h("div", { class: "v", text: value })
@@ -538,6 +711,51 @@
 
     function sectionTitle(t) { return h("div", { class: "section-t", text: t }); }
 
+    // Szobakiosztás: egységenként egy lenyíló (a foglalás saját + az időszakban szabad szobák),
+    // alatta automatikus kiosztás a hiányzó szobákra.
+    function roomAssignForm(b) {
+        var r = b.rooms;
+        var wrap = h("div", {}, [sectionTitle(r.units > 1 ? "Szobák kiosztása" : "Szoba kiosztása")]);
+        var selects = [];
+        for (var i = 0; i < r.units; i++) {
+            var sel = h("select", { name: "roomUnitIds", class: "form-select form-select-sm mb-2" });
+            sel.appendChild(new Option("— nincs szoba —", ""));
+            r.free.forEach(function (room) { sel.appendChild(new Option(room.name, String(room.id))); });
+            if (r.assigned[i]) sel.value = String(r.assigned[i].id);
+            selects.push(sel);
+        }
+        var assign = actionForm("AssignRooms", {}, selects.concat([
+            h("button", { type: "submit", class: "btn btn-outline-primary w-100", text: "🚪 Szoba mentése" })
+        ]));
+        assign.action = "/Calendar/AssignRooms/" + b.id;
+        assign.addEventListener("submit", function (e) {
+            var picked = selects.map(function (s) { return s.value; }).filter(Boolean);
+            if (new Set(picked).size !== picked.length) {
+                e.preventDefault();
+                errorNote(wrap, "Ugyanazt a szobát kétszer választottad ki.");
+            }
+        });
+        wrap.appendChild(assign);
+        if (r.assigned.length < r.units && r.free.length) {
+            var auto = actionForm("AutoAssignRooms", {}, [
+                h("button", { type: "submit", class: "btn btn-link btn-sm w-100", text: "Automatikus kiosztás (első szabad szoba)" })
+            ]);
+            auto.action = "/Calendar/AutoAssignRooms/" + b.id;
+            wrap.appendChild(auto);
+        }
+        if (!r.free.length) {
+            wrap.appendChild(h("div", { class: "form-text", text: "Erre az időszakra nincs szabad szoba ebből a típusból." }));
+        }
+        return wrap;
+    }
+
+    // Űrlap alatti hibaüzenet (a böngésző alert() helyett).
+    function errorNote(container, msg) {
+        var old = container.querySelector(".room-assign-err");
+        if (old) old.remove();
+        container.appendChild(h("div", { class: "alert alert-danger py-1 px-2 small room-assign-err", text: msg }));
+    }
+
     function openDrawer(d) {
         document.getElementById("drawerDate").textContent = d.label;
         var meta = STATUS_META[d.status];
@@ -555,6 +773,12 @@
             body.appendChild(kv("Vendég", d.booking.name));
             body.appendChild(kv("Időszak", d.booking.period + " (" + d.booking.nights + " éj)"));
             body.appendChild(kv("Létszám", d.booking.guests));
+            if (d.booking.rooms) {
+                var r = d.booking.rooms;
+                var names = r.assigned.map(function (x) { return x.name; }).join(", ");
+                body.appendChild(kv(r.units > 1 ? "Szobák (" + r.units + " db)" : "Szoba",
+                    names || "— még nincs kiosztva"));
+            }
             body.appendChild(kv("Forrás", d.booking.source));
             if (d.booking.tax) {
                 body.appendChild(kv("Szállásdíj", d.booking.total));
@@ -563,13 +787,26 @@
             } else {
                 body.appendChild(kv("Teljes ár", d.booking.total));
             }
+            if (d.booking.paid) {
+                body.appendChild(kv("Kártyával kifizetve", d.booking.paid));
+                if (d.booking.remaining) body.appendChild(kv("Fennmaradó szállásdíj", d.booking.remaining));
+                body.appendChild(kv("Lemondási feltétel", d.booking.policy));
+            }
             body.appendChild(kv("Email", d.booking.email));
             body.appendChild(kv("Telefon", d.booking.phone));
             body.appendChild(kv("Cím", d.booking.address));
             if (d.booking.arrival) body.appendChild(kv("Érkezés", d.booking.arrival));
             if (d.booking.note) body.appendChild(kv("Vendég megjegyzése", d.booking.note));
 
+            if (d.booking.rooms) body.appendChild(roomAssignForm(d.booking));
+
             body.appendChild(sectionTitle("Műveletek"));
+            if (UNIT_COUNT > 1 && !d.past) {
+                // Több egységes szobatípus: a nap még foglalható lehet további vendégnek.
+                var another = h("button", { type: "button", class: "btn btn-outline-primary w-100 mb-2", text: "➕ Újabb foglalás erre a napra (másik szoba)" });
+                another.addEventListener("click", function () { closeDrawer(); window.openManualBooking(APARTMENT_ID, d.date); });
+                body.appendChild(another);
+            }
             if (d.booking.pending) {
                 var approve = actionForm("Approve", {}, [
                     h("button", { type: "submit", class: "btn btn-success w-100", text: "✓ Foglalás jóváhagyása" })
@@ -585,12 +822,20 @@
                 reject.action = "/Calendar/Reject/" + d.booking.id;
                 body.appendChild(reject);
             } else {
-                var cancel = actionForm("Cancel", {}, [
-                    h("button", { type: "submit", class: "btn btn-outline-danger w-100", text: "Foglalás törlése (időszak felszabadítása)" })
-                ]);
+                var cancelChildren = [];
+                if (d.booking.refundable > 0) {
+                    // Kártyás foglalás: alapból a teljes befizetett összeg visszajár, de átírható.
+                    cancelChildren.push(h("label", { class: "form-label small mb-1", text: "Visszatérítés a vendégnek (max. " + d.booking.refundableText + ")" }));
+                    cancelChildren.push(h("input", { class: "form-control form-control-sm mb-2", type: "number", name: "refundAmount", min: "0", max: String(d.booking.refundable), step: "any", value: String(d.booking.refundable) }));
+                }
+                cancelChildren.push(h("button", { type: "submit", class: "btn btn-outline-danger w-100", text: d.booking.refundable > 0 ? "Foglalás lemondása visszatérítéssel" : "Foglalás törlése (időszak felszabadítása)" }));
+                var cancel = actionForm("Cancel", {}, cancelChildren);
                 cancel.action = "/Calendar/Cancel/" + d.booking.id;
                 cancel.addEventListener("submit", function (e) {
-                    if (!confirm("Biztosan törlöd ezt a foglalást? A vendéget értesítened kell!")) e.preventDefault();
+                    var msg = d.booking.refundable > 0
+                        ? "Biztosan lemondod ezt a foglalást? A megadott összeg visszautalódik a vendég kártyájára, és emailben értesül."
+                        : "Biztosan törlöd ezt a foglalást? A vendéget értesítened kell!";
+                    if (!confirm(msg)) e.preventDefault();
                 });
                 body.appendChild(cancel);
             }
@@ -652,6 +897,11 @@
                     ]));
                 }
 
+                var newBooking = h("button", { type: "button", class: "btn btn-primary w-100 mb-2", text: "➕ Vendég rögzítése erre a napra" });
+                newBooking.addEventListener("click", function () { closeDrawer(); window.openManualBooking(APARTMENT_ID, d.date); });
+                body.appendChild(sectionTitle("Foglalás rögzítése"));
+                body.appendChild(newBooking);
+
                 body.appendChild(sectionTitle("Nap zárolása"));
                 body.appendChild(actionForm("BlockDay", { date: d.date }, [
                     h("input", { type: "text", name: "note", class: "form-control form-control-sm mb-2", placeholder: "Megjegyzés (pl. karbantartás) — opcionális" }),
@@ -695,6 +945,13 @@
     document.getElementById("drawerClose").addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
+
+    // A szobatábláról érkezve (?day=yyyy-MM-dd) az adott nap részletei magától megnyílnak.
+    var openDay = new URLSearchParams(location.search).get("day");
+    if (openDay) {
+        var hit = DAYS.filter(function (x) { return x.date === openDay; })[0];
+        if (hit) openDrawer(hit);
+    }
 })();
 </script>
 <script>
@@ -988,6 +1245,149 @@
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     };
     reset(null);
+})();
+</script>
+<script>
+// Kézi foglalásrögzítés: az időszak/létszám változására élő előnézet (szabad egységek és szobák,
+// szabály-figyelmeztetés, kalkulált ár — amíg kézzel át nem írták), mentés AJAX-szal, hogy hiba
+// esetén az űrlap nyitva maradjon.
+(function () {
+    var modalEl = document.getElementById("manualBookingModal");
+    var form = document.getElementById("manualBookingForm");
+    if (!modalEl || !form) return;
+    var DEFAULT_APARTMENT = @(Model.Selected?.Id ?? 0);
+    var $ = function (id) { return document.getElementById(id); };
+    var apt = $("mbApartment"), start = $("mbStart"), end = $("mbEnd"), units = $("mbUnits");
+    var price = $("mbPrice"), tax = $("mbTax"), err = $("mbError");
+    var priceDirty = false, taxDirty = false, seq = 0, timer = null;
+    var preselectRoom = null; // a szobatábláról érkezve ez a szoba legyen kiválasztva
+
+    function iso(d) { return d.toISOString().slice(0, 10); }
+    function addDays(isoDate, n) { var d = new Date(isoDate + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
+    function fmt(n) { return n == null ? "" : Math.round(n).toLocaleString("hu-HU"); }
+    function showError(msg) { err.textContent = msg || ""; err.classList.toggle("d-none", !msg); }
+
+    function unitMax() { var o = apt.selectedOptions[0]; return o ? +o.dataset.units || 1 : 1; }
+
+    function renderRooms(q) {
+        var box = $("mbRooms");
+        var keep = Array.prototype.map.call(box.querySelectorAll("select"), function (s) { return s.value; });
+        box.innerHTML = "";
+        $("mbRoomsBox").classList.toggle("d-none", !q.hasRooms);
+        if (!q.hasRooms) return;
+        var n = Math.max(1, Math.min(+units.value || 1, q.unitCount));
+        for (var i = 0; i < n; i++) {
+            var col = document.createElement("div");
+            col.className = "col-md-4";
+            var sel = document.createElement("select");
+            sel.name = "RoomUnitIds";
+            sel.className = "form-select form-select-sm";
+            sel.appendChild(new Option("Automatikus", ""));
+            q.freeRooms.forEach(function (r) { sel.appendChild(new Option(r.name, String(r.id))); });
+            if (keep[i] && q.freeRooms.some(function (r) { return String(r.id) === keep[i]; })) sel.value = keep[i];
+            else if (i === 0 && preselectRoom && q.freeRooms.some(function (r) { return String(r.id) === preselectRoom; })) sel.value = preselectRoom;
+            col.appendChild(sel);
+            box.appendChild(col);
+        }
+    }
+
+    function refresh() {
+        clearTimeout(timer);
+        timer = setTimeout(load, 250);
+    }
+
+    function load() {
+        var max = unitMax();
+        $("mbUnitsCol").classList.toggle("d-none", max <= 1);
+        units.max = max;
+        if (+units.value > max) units.value = max;
+        if (!start.value || !end.value) return;
+        var params = new URLSearchParams({
+            ApartmentId: apt.value, StartDate: start.value, EndDate: end.value,
+            Units: units.value || 1, Adults: $("mbAdults").value || 1,
+            Children: $("mbChildren").value || 0, FreeChildren: $("mbFree").value || 0
+        });
+        var my = ++seq;
+        fetch(form.dataset.quoteUrl + "?" + params, { credentials: "same-origin" })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (q) {
+                if (!q || my !== seq) return;
+                var avail = $("mbAvail");
+                if (q.error) {
+                    avail.className = "small mb-2 text-danger";
+                    avail.textContent = q.error;
+                } else {
+                    avail.className = "small mb-2 " + (q.available > 0 ? "text-success" : "text-danger");
+                    avail.textContent = q.nights + " éjszaka · " + (q.available > 0
+                        ? "szabad: " + q.available + " / " + q.unitCount + " egység"
+                        : "erre az időszakra nincs szabad egység ebből a típusból");
+                }
+                $("mbFreeCol").classList.toggle("d-none", q.freeChildAgeLimit == null);
+                if (q.freeChildAgeLimit != null) $("mbFreeLabel").textContent = q.freeChildAgeLimit + " év alatti (ingyenes)";
+                renderRooms(q);
+                $("mbRuleBox").classList.toggle("d-none", !q.ruleError);
+                $("mbRuleText").textContent = q.ruleError ? "⚠ " + q.ruleError : "";
+                if (!priceDirty) price.value = fmt(q.total);
+                if (!taxDirty) tax.value = q.tax ? fmt(q.tax) : "";
+                $("mbPriceHint").textContent = q.total != null
+                    ? "Kalkulált ár: " + q.totalText + (q.taxText ? " + IFA " + q.taxText : "") + (q.estimated ? " (több szobánál becslés — a létszám egyenlően elosztva)" : "") + (q.ignoresRules ? " — a foglalási szabályok figyelmen kívül hagyásával számolva" : "") + ". Átírható."
+                    : (q.priceError ? "A rendszer nem tud árat számolni: " + q.priceError + " Add meg kézzel." : "");
+            })
+            .catch(function () { });
+    }
+
+    [apt, start, end, units, $("mbAdults"), $("mbChildren"), $("mbFree")].forEach(function (el) {
+        el.addEventListener("input", refresh);
+        el.addEventListener("change", refresh);
+    });
+    apt.addEventListener("change", function () { priceDirty = taxDirty = false; });
+    start.addEventListener("change", function () {
+        if (start.value && (!end.value || end.value <= start.value)) end.value = addDays(start.value, 1);
+    });
+    price.addEventListener("input", function () { priceDirty = price.value !== ""; });
+    tax.addEventListener("input", function () { taxDirty = tax.value !== ""; });
+    $("mbEmail").addEventListener("input", function () { $("mbSendEmail").checked = this.value.indexOf(String.fromCharCode(64)) > 0; });
+
+    form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        showError("");
+        if (!form.LastName.value.trim() || !form.FirstName.value.trim()) { showError("Add meg a vendég vezeték- és keresztnevét."); return; }
+        var fd = new FormData(form);
+        ["TotalPrice", "TouristTaxAmount"].forEach(function (k) { fd.set(k, String(fd.get(k) || "").replace(/\D/g, "")); });
+        var btn = $("mbSubmit");
+        btn.disabled = true;
+        fetch(form.action, { method: "POST", body: fd, credentials: "same-origin" })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+                if (j.ok) { window.location.href = j.redirect; return; }
+                showError(j.error);
+                btn.disabled = false;
+            })
+            .catch(function () { showError("A mentés nem sikerült — próbáld újra."); btn.disabled = false; });
+    });
+
+    // Megnyitás: szobatípus és érkezés előtöltve (a naptárból kattintott nap), 1 éjszakára.
+    window.openManualBooking = function (apartmentId, date, roomUnitId) {
+        preselectRoom = roomUnitId ? String(roomUnitId) : null;
+        form.reset();
+        priceDirty = taxDirty = false;
+        showError("");
+        $("mbSubmit").disabled = false;
+        $("mbRooms").innerHTML = "";
+        $("mbAvail").textContent = "";
+        $("mbPriceHint").textContent = "";
+        $("mbRuleBox").classList.add("d-none");
+        if (apartmentId || DEFAULT_APARTMENT) apt.value = String(apartmentId || DEFAULT_APARTMENT);
+        var s = date || iso(new Date());
+        start.value = s;
+        end.value = addDays(s, 1);
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        load();
+    };
+
+    // A szobatábláról érkezve (?newBooking=yyyy-MM-dd&roomUnitId=…) a rögzítő űrlap előtöltve nyílik meg.
+    var qs = new URLSearchParams(location.search);
+    if (qs.get("newBooking")) window.openManualBooking(DEFAULT_APARTMENT, qs.get("newBooking"), qs.get("roomUnitId"));
 })();
 </script>
 }

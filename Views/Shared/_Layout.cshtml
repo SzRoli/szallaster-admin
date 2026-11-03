@@ -1,4 +1,5 @@
 @inject foglalas.Services.CurrentWorkspaceService WorkspaceService
+@inject foglalas.Data.AppDbContext LayoutDb
 @inject foglalas.Services.SubscriptionService SubscriptionService
 @inject Microsoft.Extensions.Options.IOptions<foglalas.Services.AppOptions> AppOpt
 @inject Microsoft.Extensions.Options.IOptions<foglalas.Services.GoogleOptions> GoogleOpt
@@ -10,6 +11,11 @@
     var isAuth = User.Identity?.IsAuthenticated == true;
     var workspaces = isAuth ? await WorkspaceService.ListForCurrentPartnerAsync() : new List<foglalas.Models.Workspace>();
     var currentWorkspaceId = isAuth ? await WorkspaceService.GetIdAsync() : 0;
+    // A Szobatábla menüpont csak annak releváns, akinek van (aktív) szállodája vagy panziója a munkaterületen.
+    var hasHotel = isAuth && currentWorkspaceId > 0
+        && await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(LayoutDb.Properties,
+            p => p.WorkspaceId == currentWorkspaceId && p.IsActive
+                 && (p.Type == foglalas.Models.ApartmentType.Szalloda || p.Type == foglalas.Models.ApartmentType.Panzio));
     var (trial, activeSub) = isAuth ? await SubscriptionService.GetStatusForCurrentPartnerAsync() : default;
 
     // --- Kereső-optimalizálás ---
@@ -125,7 +131,11 @@
                 <div class="nav-label">Szállások</div>
                 <a class="@Active("Properties")" asp-controller="Properties" asp-action="Index" data-tour="properties">🏢 Szálláshelyek</a>
                 <a class="@Active("HostUnits")" asp-controller="HostUnits" asp-action="Index" data-tour="hostunits">🏛️ Vendéglátó egységek</a>
-                <a class="@Active("Calendar")" asp-controller="Calendar" asp-action="Index" data-tour="calendar">📅 Naptár</a>
+                <a class="@(controller == "Calendar" && action != "RoomBoard" ? "active" : "")" asp-controller="Calendar" asp-action="Index" data-tour="calendar">📅 Naptár</a>
+                @if (hasHotel)
+                {
+                    <a class="@(controller == "Calendar" && action == "RoomBoard" ? "active" : "")" asp-controller="Calendar" asp-action="RoomBoard">🚪 Szobatábla</a>
+                }
                 <a class="@Active("Ical")" asp-controller="Ical" asp-action="Index" data-tour="ical">🔄 Csatorna-szinkron</a>
                 <a class="@Active("Cleaning")" asp-controller="Cleaning" asp-action="Index" data-tour="cleaning">🧹 Takarítás</a>
                 <a class="@Active("Reports")" asp-controller="Reports" asp-action="Ifa" data-tour="ifa">🧾 IFA kimutatás</a>

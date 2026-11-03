@@ -25,10 +25,12 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IActivityLogger, ActivityLogger>();
 builder.Services.AddScoped<BookingEngine>();
+builder.Services.AddScoped<RoomAssignmentService>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("EmailSettings"));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<CleaningService>();
 builder.Services.AddScoped<BookingMailer>();
+builder.Services.AddScoped<StripeConnectService>();
 builder.Services.AddScoped<PhotoStorage>();
 builder.Services.AddSingleton<PageHtmlBuilder>();
 builder.Services.AddScoped<SiteContentService>();

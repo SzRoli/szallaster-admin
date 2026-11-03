@@ -16,7 +16,14 @@ public class ApartmentsController : Controller
 {
     private static readonly ApartmentType[] RoomBasedTypes =
     {
-        ApartmentType.Apartman, ApartmentType.Fahaz, ApartmentType.Vendeghaz, ApartmentType.Nyaralo, ApartmentType.Panzio
+        ApartmentType.Apartman, ApartmentType.Fahaz, ApartmentType.Vendeghaz, ApartmentType.Nyaralo, ApartmentType.Panzio,
+        ApartmentType.Szalloda
+    };
+
+    /// <summary>Több, külön foglalható szobatípusból álló szállások — csak ezeknél adhatók meg szobaszámok.</summary>
+    public static readonly ApartmentType[] MultiRoomTypes =
+    {
+        ApartmentType.Vendeghaz, ApartmentType.Panzio, ApartmentType.Szalloda
     };
 
     private static readonly ApartmentType[] WholeUnitTypes =
@@ -114,6 +121,7 @@ public class ApartmentsController : Controller
             .Include(x => x.PriceRule).ThenInclude(r => r!.Items)
             .Include(x => x.Offers.OrderBy(o => o.SortOrder)).ThenInclude(o => o.Rates)
             .Include(x => x.Offers).ThenInclude(o => o.OccupancyDiscounts)
+            .Include(x => x.RoomUnits)
             .FirstOrDefaultAsync();
         if (a is null) return NotFound();
 
@@ -147,6 +155,7 @@ public class ApartmentsController : Controller
             CheckInTimeOverride = a.CheckInTimeOverride,
             CheckOutTimeOverride = a.CheckOutTimeOverride,
             UnitCount = a.UnitCount,
+            RoomNumbers = RoomUnits.FormatActive(a),
             IsActive = a.IsActive,
             OffersBabyCot = a.OffersBabyCot,
             Photos = a.Photos.Select(p => new ApartmentEditVm.PhotoVm { Id = p.Id, Url = p.Url, Caption = p.Caption }).ToList(),
@@ -236,6 +245,27 @@ public class ApartmentsController : Controller
             var parentType = await _db.Properties.Where(p => p.Id == vm.PropertyId).Select(p => p.Type).FirstAsync();
             if (parentType != vm.Type)
                 ModelState.AddModelError(nameof(vm.Type), "A szoba típusa egyezzen a hozzá tartozó szálláshely típusával.");
+        }
+
+        // Szobaszámok: csak több szobás szálláshelynél, és a szálláshelyen belül egyedinek kell lenniük.
+        var roomNumbers = new List<string>();
+        if (validPropertyId && MultiRoomTypes.Contains(vm.Type))
+        {
+            roomNumbers = RoomUnits.Parse(vm.RoomNumbers, out var parseError);
+            if (parseError is not null)
+            {
+                ModelState.AddModelError(nameof(vm.RoomNumbers), parseError);
+            }
+            else if (roomNumbers.Count > 0)
+            {
+                var taken = await _db.RoomUnits
+                    .Where(r => r.IsActive && r.ApartmentId != vm.Id && r.Apartment!.PropertyId == vm.PropertyId)
+                    .Select(r => new { r.Name, Type = r.Apartment!.Name })
+                    .ToListAsync();
+                var clash = taken.FirstOrDefault(t => roomNumbers.Contains(t.Name, StringComparer.OrdinalIgnoreCase));
+                if (clash is not null)
+                    ModelState.AddModelError(nameof(vm.RoomNumbers), $"A(z) „{clash.Name}” szobaszám már szerepel itt: {clash.Type}.");
+            }
         }
 
         if (!ModelState.IsValid)
@@ -410,6 +440,9 @@ public class ApartmentsController : Controller
             a.Offers.Add(offer);
         }
 
+        if (a.PropertyId.HasValue)
+            await RoomUnits.SyncAsync(_db, a, roomNumbers);
+
         await _db.SaveChangesAsync();
         await ApplyPhotosAsync(a, vm);
         await _db.SaveChangesAsync();
@@ -429,6 +462,7 @@ public class ApartmentsController : Controller
         var a = await _db.Apartments.FirstOrDefaultAsync(x => x.Id == id && x.WorkspaceId == workspaceId);
         if (a is null) return NotFound();
 
+        await RoomUnits.DeleteAssignmentsAsync(_db, new[] { a.Id });
         _db.Apartments.Remove(a);
         await _db.SaveChangesAsync();
 

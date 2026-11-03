@@ -98,7 +98,7 @@ else
                         </div>
                         <div class="small text-secondary mb-2">
                             👥 @capacity fő
-                            @if (p.Type is ApartmentType.Vendeghaz or ApartmentType.Panzio)
+                            @if (p.Type is ApartmentType.Vendeghaz or ApartmentType.Panzio or ApartmentType.Szalloda)
                             {
                                 <text> · 🚪 @p.Rooms.Count(r => r.IsActive) szoba</text>
                             }

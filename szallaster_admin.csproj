@@ -25,4 +25,38 @@
       <PackageReference Include="Stripe.net" Version="52.4.0" />
     </ItemGroup>
 
+    <!--
+      Publikálás élő IIS-oldal fölé (pl. \\192.168.70.57\admin.szallaster.hu): a futó alkalmazás
+      zárolja a szallaster_admin.dll-t / .pdb-t, ezért a másolás elakadna. Ha a célmappában már van
+      web.config (= élő oldal), a másolás előtt kitesszük az app_offline.htm-et — erre az IIS leállítja
+      az alkalmazást és elengedi a fájlokat, a látogatók addig a "Frissítés folyamatban" oldalt látják —,
+      a sikeres publikálás végén pedig töröljük. Kikapcsolás: dotnet publish -p:AppOfflineDisabled=true
+      Ha a publikálás hibával megáll, az app_offline.htm a szerveren marad (az oldal "frissítés" módban
+      marad); a következő sikeres publikálás eltávolítja, vagy kézzel törölhető.
+    -->
+    <ItemGroup>
+      <Content Remove="Deploy/**" />
+      <None Include="Deploy/**" />
+    </ItemGroup>
+
+    <!-- Nem a CopyFilesToPublishDirectory elé kötjük: annak függőségei (a tényleges másolás) a
+         BeforeTargets-ként rákötött lépések ELŐTT futnak. A legelső alfeladata elé kell. -->
+    <Target Name="AppOfflineBeforeCopy" BeforeTargets="_IncrementalCleanPublishDirectory;_CopyResolvedFilesToPublishPreserveNewest"
+            Condition="'$(AppOfflineDisabled)' != 'true' And '$(PublishDir)' != '' And Exists('$([MSBuild]::EnsureTrailingSlash($(PublishDir)))web.config')">
+      <PropertyGroup>
+        <_AppOfflineTarget>$([MSBuild]::EnsureTrailingSlash($(PublishDir)))app_offline.htm</_AppOfflineTarget>
+      </PropertyGroup>
+      <Message Importance="high" Text="app_offline.htm kihelyezése: $(_AppOfflineTarget) — az alkalmazás leáll a publikálás idejére." />
+      <Copy SourceFiles="$(MSBuildProjectDirectory)/Deploy/app_offline.htm" DestinationFiles="$(_AppOfflineTarget)" />
+      <!-- Idő az IIS-nek, hogy leállítsa az alkalmazást és elengedje a zárolt fájlokat. -->
+      <Exec Command="powershell -NoProfile -NonInteractive -Command &quot;Start-Sleep -Seconds 8&quot;" Condition="'$(OS)' == 'Windows_NT'" />
+      <Exec Command="sleep 8" Condition="'$(OS)' != 'Windows_NT'" />
+    </Target>
+
+    <Target Name="AppOfflineAfterPublish" AfterTargets="Publish"
+            Condition="'$(PublishDir)' != '' And Exists('$([MSBuild]::EnsureTrailingSlash($(PublishDir)))app_offline.htm')">
+      <Delete Files="$([MSBuild]::EnsureTrailingSlash($(PublishDir)))app_offline.htm" />
+      <Message Importance="high" Text="app_offline.htm törölve — az alkalmazás az új verzióval indul." />
+    </Target>
+
 </Project>

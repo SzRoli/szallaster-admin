@@ -890,6 +890,23 @@ namespace foglalas.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(6)");
 
+                    b.Property<string>("CancelToken")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<decimal?>("CancellationFee")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("CancellationTiersJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("CancelledByGuest")
+                        .HasColumnType("bit");
+
                     b.Property<int>("Children")
                         .HasColumnType("int");
 
@@ -908,6 +925,9 @@ namespace foglalas.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("CleaningTiming")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Conditions")
                         .HasColumnType("int");
 
                     b.Property<string>("Country")
@@ -941,6 +961,9 @@ namespace foglalas.Migrations
                     b.Property<int>("FreeChildren")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("HoldExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -957,6 +980,16 @@ namespace foglalas.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<decimal>("PaidAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PaymentChoice")
+                        .HasColumnType("int");
+
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -964,6 +997,10 @@ namespace foglalas.Migrations
 
                     b.Property<string>("PriceBreakdownJson")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("RefundedAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
 
                     b.Property<string>("RejectReason")
                         .HasMaxLength(2000)
@@ -1009,6 +1046,10 @@ namespace foglalas.Migrations
                         .IsUnique()
                         .HasFilter("[BookingNumber] IS NOT NULL");
 
+                    b.HasIndex("CancelToken")
+                        .IsUnique()
+                        .HasFilter("[CancelToken] IS NOT NULL");
+
                     b.HasIndex("ReviewToken")
                         .IsUnique()
                         .HasFilter("[ReviewToken] IS NOT NULL");
@@ -1017,7 +1058,90 @@ namespace foglalas.Migrations
 
                     b.HasIndex("ApartmentId", "StartDate");
 
+                    b.HasIndex("Status", "HoldExpiresAtUtc");
+
                     b.ToTable("Bookings");
+                });
+
+            modelBuilder.Entity("foglalas.Models.BookingPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<Guid?>("BookingGroupId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Currency")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DestinationAccountId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Provider")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProviderPaymentId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ProviderSessionId")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<decimal>("RefundedAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("WorkspaceId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingGroupId");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("ProviderSessionId");
+
+                    b.ToTable("BookingPayments");
+                });
+
+            modelBuilder.Entity("foglalas.Models.BookingRoomUnit", b =>
+                {
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RoomUnitId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AssignedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("BookingId", "RoomUnitId");
+
+                    b.HasIndex("RoomUnitId");
+
+                    b.ToTable("BookingRoomUnits");
                 });
 
             modelBuilder.Entity("foglalas.Models.CalendarBlock", b =>
@@ -1662,6 +1786,12 @@ namespace foglalas.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("BookingMode")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CancellationTiersJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<TimeOnly?>("CheckInFrom")
                         .HasColumnType("time");
 
@@ -2198,6 +2328,35 @@ namespace foglalas.Migrations
                     b.ToTable("RoomOfferRates");
                 });
 
+            modelBuilder.Entity("foglalas.Models.RoomUnit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ApartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApartmentId", "SortOrder");
+
+                    b.ToTable("RoomUnits");
+                });
+
             modelBuilder.Entity("foglalas.Models.SentEmail", b =>
                 {
                     b.Property<long>("Id")
@@ -2525,6 +2684,16 @@ namespace foglalas.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("nvarchar(60)");
 
+                    b.Property<string>("StripeAccountId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<bool>("StripeChargesEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("StripeDetailsSubmitted")
+                        .HasColumnType("bit");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PartnerId");
@@ -2694,6 +2863,36 @@ namespace foglalas.Migrations
                     b.Navigation("Apartment");
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("foglalas.Models.BookingPayment", b =>
+                {
+                    b.HasOne("foglalas.Models.Booking", "Booking")
+                        .WithMany()
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("foglalas.Models.BookingRoomUnit", b =>
+                {
+                    b.HasOne("foglalas.Models.Booking", "Booking")
+                        .WithMany("RoomUnits")
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("foglalas.Models.RoomUnit", "RoomUnit")
+                        .WithMany("Bookings")
+                        .HasForeignKey("RoomUnitId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("RoomUnit");
                 });
 
             modelBuilder.Entity("foglalas.Models.CalendarBlock", b =>
@@ -3031,6 +3230,17 @@ namespace foglalas.Migrations
                     b.Navigation("RoomOffer");
                 });
 
+            modelBuilder.Entity("foglalas.Models.RoomUnit", b =>
+                {
+                    b.HasOne("foglalas.Models.Apartment", "Apartment")
+                        .WithMany("RoomUnits")
+                        .HasForeignKey("ApartmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Apartment");
+                });
+
             modelBuilder.Entity("foglalas.Models.Site", b =>
                 {
                     b.HasOne("foglalas.Models.Workspace", "Workspace")
@@ -3097,6 +3307,8 @@ namespace foglalas.Migrations
 
                     b.Navigation("Photos");
 
+                    b.Navigation("RoomUnits");
+
                     b.Navigation("Spaces");
                 });
 
@@ -3105,6 +3317,11 @@ namespace foglalas.Migrations
                     b.Navigation("Beds");
 
                     b.Navigation("Photos");
+                });
+
+            modelBuilder.Entity("foglalas.Models.Booking", b =>
+                {
+                    b.Navigation("RoomUnits");
                 });
 
             modelBuilder.Entity("foglalas.Models.ChatConversation", b =>
@@ -3157,6 +3374,11 @@ namespace foglalas.Migrations
                     b.Navigation("OccupancyDiscounts");
 
                     b.Navigation("Rates");
+                });
+
+            modelBuilder.Entity("foglalas.Models.RoomUnit", b =>
+                {
+                    b.Navigation("Bookings");
                 });
 
             modelBuilder.Entity("foglalas.Models.Workspace", b =>

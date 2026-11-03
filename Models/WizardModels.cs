@@ -82,6 +82,10 @@ public class WizardRoomDto
     public string? Description { get; set; }
     public decimal? SizeSqm { get; set; }
     public int UnitCount { get; set; } = 1;
+
+    /// <summary>Szobaszámok szövegesen („101-108, 201”) — megadásuk esetén a darabszám ebből adódik.</summary>
+    public string? RoomNumbers { get; set; }
+
     public bool HasPrivateBathroom { get; set; }
     public bool HasPrivateWc { get; set; }
     public bool HasBalcony { get; set; }
@@ -144,6 +148,12 @@ public class WizardConditionsDto
     /// <summary>Feltétel-felárak: BookingConditions flag → a szállásár %-a vagy Ft/fő/éj
     /// (szálláshely-szinten). Ár nélküli feltétel minden kombóban ingyen benne van.</summary>
     public Dictionary<int, ConditionPrice> Prices { get; set; } = new();
+
+    /// <summary>Foglalási mód: jóváhagyásos / kártyás / mindkettő.</summary>
+    public BookingMode BookingMode { get; set; }
+
+    /// <summary>Lemondási sávok feltételenként (Teljes / Részleges visszatérítés flag → sávok).</summary>
+    public Dictionary<int, List<Services.CancellationTier>> CancellationTiers { get; set; } = new();
 }
 
 public class WizardTimesDto

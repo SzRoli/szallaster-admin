@@ -11,7 +11,9 @@ public enum ApartmentType
     Panzio = 3,
     // A 4-es értéket megtartjuk, mert a korábbi adatbázisban ez volt a vendégház.
     Vendeghaz = 4,
-    Apartmanhaz = 5
+    Apartmanhaz = 5,
+    // Több szobás, mint a panzió — szobatípusok darabszámmal és konkrét szobaszámokkal.
+    Szalloda = 6
 }
 
 /// <summary>Az ár értelmezése: éjszakánként vagy főnként/éj.</summary>
@@ -162,8 +164,12 @@ public class Apartment
     public TimeOnly? CheckInTimeOverride { get; set; }
     public TimeOnly? CheckOutTimeOverride { get; set; }
 
-    /// <summary>Hány ilyen szoba van (készlet) — ennyit lehet egyszerre kiadni.</summary>
+    /// <summary>Hány ilyen szoba van (készlet) — ennyit lehet egyszerre kiadni. Ha a típushoz
+    /// szobaszámok tartoznak (<see cref="RoomUnits"/>), az aktív szobák száma.</summary>
     public int UnitCount { get; set; } = 1;
+
+    /// <summary>A típusba tartozó konkrét szobák (szobaszámok) — üres, ha csak darabszám van.</summary>
+    public ICollection<RoomUnit> RoomUnits { get; set; } = new List<RoomUnit>();
 
     public bool IsActive { get; set; } = true;
 

@@ -28,7 +28,7 @@ public class BookingMailer
 
     /// <summary>A sablonokban használható jelölők (a szerkesztő felület is ezt listázza).</summary>
     public static readonly (string Token, string Description)[] Placeholders =
-    {
+    [
         ("{{foglalasSzam}}", "A foglalás 6 jegyű egyedi azonosítója"),
         ("{{vendegNev}}", "A vendég teljes neve"),
         ("{{apartman}}", "Az apartman neve"),
@@ -52,7 +52,8 @@ public class BookingMailer
         ("{{szallasCim}}", "A szállás címe"),
         ("{{vendegSzam}}", "A vendégek száma (felnőtt + gyerek)"),
         ("{{takaritoNaptarLink}}", "A takarító saját, tokenes naptárának linkje (csak a takarítási emlékeztetőben)"),
-    };
+        .. PaymentEmailValues.Placeholders,
+    ];
 
     public async Task SendAsync(Booking booking, EmailTemplateType type, string? rejectReason = null)
     {
@@ -123,6 +124,7 @@ public class BookingMailer
             ["vendegSzam"] = (booking.Adults + booking.Children).ToString(),
             ["takaritoNaptarLink"] = _cleaning.BoardUrl(apartment.CleanerToken),
         };
+        PaymentEmailValues.Add(values, booking, apartment.Property?.Currency ?? Currency.HUF, _app.BaseUrl);
 
         return (subject, body, values);
     }
@@ -131,7 +133,14 @@ public class BookingMailer
     /// Minta-értékek a sablon-szerkesztő előnézetéhez és a teszt emailhez. Ugyanazokat a
     /// kulcsokat adja, mint az éles küldés, hogy az előnézet valósághű legyen.
     /// </summary>
-    public static Dictionary<string, string> SampleValues(EmailTemplateType type, string? partnerName = null) => new()
+    public static Dictionary<string, string> SampleValues(EmailTemplateType type, string? partnerName = null)
+    {
+        var values = BaseSampleValues(type, partnerName);
+        PaymentEmailValues.AddSamples(values);
+        return values;
+    }
+
+    private static Dictionary<string, string> BaseSampleValues(EmailTemplateType type, string? partnerName) => new()
     {
         ["foglalasSzam"] = "482913",
         ["vendegNev"] = "Minta Márton",
@@ -172,7 +181,10 @@ public class BookingMailer
     }
 
     /// <summary>Beépített alap-sablonok — a partner ezekből kiindulva szerkeszthet sajátot.</summary>
-    public static (string Subject, string HtmlBody) DefaultTemplate(EmailTemplateType type) => type switch
+    public static (string Subject, string HtmlBody) DefaultTemplate(EmailTemplateType type) =>
+        PaymentEmailValues.DefaultTemplate(type) ?? BuiltInTemplate(type);
+
+    private static (string Subject, string HtmlBody) BuiltInTemplate(EmailTemplateType type) => type switch
     {
         EmailTemplateType.BookingReceived => (
             "Foglalásod beérkezett – {{apartman}}",
