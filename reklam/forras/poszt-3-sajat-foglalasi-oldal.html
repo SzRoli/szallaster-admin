@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><title>Poszt 3 – Saját foglalási oldal</title>
+<link rel="stylesheet" href="brand.css">
+<style>
+  .browser { margin-top: 44px; background: #fff; border-radius: 28px; box-shadow: 0 30px 70px rgba(22,36,30,.18); overflow: hidden; }
+  .bar { background: #e9eeeb; padding: 20px 26px; display: flex; align-items: center; gap: 12px; }
+  .dot { width: 18px; height: 18px; border-radius: 50%; background: #c9d3ce; }
+  .addr { margin-left: 18px; flex: 1; background: #fff; border-radius: 12px; padding: 12px 20px; font-size: 24px; color: var(--muted); }
+  .addr b { color: var(--primary); }
+  .photo { height: 180px; position: relative; background:
+      linear-gradient(180deg, transparent 40%, rgba(22,36,30,.75)),
+      radial-gradient(500px 220px at 70% 20%, rgba(230,201,127,.9), transparent 70%),
+      linear-gradient(160deg, #7fa48f, #2f6b52 60%, #1f513f); }
+  .photo .name { position: absolute; left: 36px; bottom: 26px; color: #fff; font-size: 44px; font-weight: 800; }
+  .photo .name small { display: block; font-size: 22px; font-weight: 500; opacity: .9; }
+  .body { padding: 30px 36px 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .field { border: 2px solid #e3e9e6; border-radius: 14px; padding: 14px 18px; font-size: 20px; color: var(--muted); }
+  .field b { display: block; font-size: 24px; color: var(--text); }
+  .book { grid-column: 1 / -1; background: var(--accent); color: #fff; text-align: center; font-weight: 800; font-size: 30px; border-radius: 16px; padding: 20px; }
+  .note { margin-top: 26px; display: flex; gap: 14px; flex-wrap: wrap; }
+  .note span { background: #fff; border-radius: 999px; padding: 12px 24px; font-size: 24px; font-weight: 600; color: var(--primary-dark); box-shadow: 0 4px 16px rgba(22,36,30,.08); }
+</style></head>
+<body>
+<div class="post bg-light">
+  <img class="watermark" src="logo-zold.svg" alt="">
+  <div><span class="kicker">Saját foglalási oldal</span></div>
+  <h1>A szállásod saját, <span class="gold">foglalható</span> oldala</h1>
+  <p class="lead">Fotók, leírás, árak – egy link, amit bárhol megoszthatsz. Fejlesztő és saját weboldal nélkül.</p>
+  <div class="browser">
+    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <div class="addr">szallaster.hu/<b>a-te-szallasod</b></div></div>
+    <div class="photo"><div class="name">Tóparti Vendégház<small>Balatonfüred · 2–6 fő</small></div></div>
+    <div class="body">
+      <div class="field">Érkezés<b>okt. 24.</b></div>
+      <div class="field">Távozás<b>okt. 26.</b></div>
+      <div class="book">Foglalás küldése</div>
+    </div>
+  </div>
+  <div class="note"><span>✓ A vendégnek nem kell regisztrálnia</span><span>✓ Azonnali e-mail értesítés</span></div>
+  <div class="post-footer">
+    <div class="brand-row"><span class="logo-mark"><img src="logo-haz.svg" alt=""></span> Szállástér</div>
+    <div class="url">admin.szallaster.hu</div>
+  </div>
+</div></body></html>

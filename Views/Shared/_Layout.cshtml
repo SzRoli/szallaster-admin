@@ -316,6 +316,28 @@
         })();
     </script>
 }
+else if (ViewData["LandingMinimal"] is true)
+{
+    @* Hirdetési landing: menü és kivezető linkek nélkül — egy oldal, egy ajánlat, egy gomb.
+       A logó sem link, hogy a fizetett látogató ne "szökjön" el a kezdőlapra. *@
+    <header class="ld-topbar">
+        <div class="inner">
+            <span class="ld-brand"><span class="logo">🏡</span> @foglalas.Services.PublicPages.Brand</span>
+            <div class="nav-actions">
+                <a class="ld-btn ld-btn-primary" asp-controller="Account" asp-action="Register">Ingyenes regisztráció</a>
+            </div>
+        </div>
+    </header>
+    <main role="main">
+        @RenderBody()
+    </main>
+    <footer class="ld-footer">
+        <div class="inner">
+            <span>🏡 <strong>@foglalas.Services.PublicPages.Brand</strong> — szálláskezelés és saját weboldal egy helyen</span>
+            <span><a asp-controller="Home" asp-action="Privacy">Adatvédelem</a> · &copy; @DateTime.Now.Year · @AppOpt.Value.SupportEmail</span>
+        </div>
+    </footer>
+}
 else
 {
     <header class="ld-topbar">

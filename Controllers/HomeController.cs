@@ -43,6 +43,23 @@ public class HomeController : Controller
         return PublicView("/arak", plans);
     }
 
+    /// <summary>
+    /// Hirdetési landing oldal (/foglalasi-oldal) — a fizetett (Facebook, Instagram, TikTok)
+    /// forgalom célpontja a kezdőlap helyett ("Célpontcsere-módszer", lásd reklam/HIRDETES-UTMUTATO.md).
+    /// Szándékosan NINCS a PublicPages-ben: így noindex, nem kerül a sitemapbe, és nem
+    /// versenyez a kezdőlappal a keresőben. Egy ajánlat, egy gomb, menü nélkül.
+    /// </summary>
+    public IActionResult FoglalasiOldal()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+            return RedirectToAction("Index", "Dashboard");
+
+        ViewData["Title"] = "Saját foglalható szállásoldal egy délután alatt, 0 Ft havidíjjal";
+        ViewData["Description"] = "Saját, online foglalható szállásoldal, foglalási naptár és automatikus vendéglevelek. 0 Ft havidíj, bankkártya és hűségidő nélkül — csak megvalósult foglalás után 3% jutalék.";
+        ViewData["LandingMinimal"] = true;
+        return View();
+    }
+
     public IActionResult Privacy() => PublicView("/Home/Privacy");
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]

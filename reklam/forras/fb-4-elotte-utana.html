@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><title>FB 4 – Előtte–utána</title>
+<link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="fb.css">
+<style>
+  .ad { background: var(--bg); }
+  .top { padding: 64px 72px 0; }
+  .top h1 { color: var(--primary-dark); font-size: 72px; }
+  .top h1 .gold { color: var(--accent-dark); }
+  .half { margin: 44px 72px 0; position: relative; }
+  .lbl { position: absolute; top: -20px; left: 28px; z-index: 2; font-size: 24px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; padding: 6px 18px; border-radius: 999px; color: #fff; }
+  .xl { background: #fff; border: 2px solid #d5ddd9; border-radius: 18px; overflow: hidden; }
+  .xl table { width: 100%; border-collapse: collapse; font-size: 26px; font-family: Calibri, 'Segoe UI', sans-serif; }
+  .xl td { border: 1px solid #dfe4e1; padding: 12px 14px; color: #555; white-space: nowrap; }
+  .xl tr:first-child td { background: #eef1f0; font-weight: 700; padding-top: 26px; }
+  .xl .red { background: #fdeef0; color: #a02a3a; }
+  .site { display: flex; background: #fff; border-radius: 18px; overflow: hidden; border: 3px solid var(--accent); box-shadow: 0 20px 50px rgba(200,162,75,.2); }
+  .site .img { width: 280px; background: radial-gradient(200px 140px at 80% 10%, rgba(200,162,75,.55), transparent 70%), linear-gradient(160deg,#3f7a60,var(--primary-dark)); color: #fff; font-weight: 800; font-size: 32px; padding: 22px; display: flex; align-items: flex-end; }
+  .site .body { flex: 1; padding: 30px 26px 22px; }
+  .site .url { font-size: 22px; color: var(--muted); margin-bottom: 12px; }
+  .site .url b { color: var(--primary); }
+  .site .cal .c { height: 40px; font-size: 18px; }
+  .site .cal .c.x { background: #f1f1f1; color: #bbb; text-decoration: line-through; }
+  .site .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 24px; color: var(--muted); }
+  .site .foot b { font-size: 30px; color: var(--primary-dark); }
+  .site .btn { background: var(--primary); color: #fff; border-radius: 12px; padding: 10px 20px; font-size: 22px; font-weight: 700; }
+</style>
+<style>
+  .top h1 { font-size: 86px; }
+  .half { margin-top: 64px; }
+  .xl table { font-size: 32px; } .xl td { padding: 16px 18px; } .xl tr:first-child td { padding-top: 30px; }
+  .site .img { width: 320px; font-size: 38px; } .site .body { padding: 36px 30px 28px; }
+  .site .url { font-size: 26px; } .site .cal .c { height: 54px; font-size: 22px; }
+  .site .foot { font-size: 28px; margin-top: 20px; } .site .foot b { font-size: 36px; } .site .btn { font-size: 28px; padding: 14px 26px; }
+</style></head>
+<body>
+<div class="ad">
+  <div class="top"><h1>Excel-táblából foglalási link. <span class="gold">Egy délután alatt.</span></h1></div>
+  <div class="half">
+    <span class="lbl" style="background:#a02a3a">Előtte</span>
+    <div class="xl"><table>
+      <tr><td>Dátum</td><td>Név</td><td>Fő</td><td>Ár</td><td>Megj.</td></tr>
+      <tr><td>aug 1-3</td><td>Horváth</td><td>2</td><td>?</td><td>előleg?</td></tr>
+      <tr><td class="red">aug 5-8</td><td>Kovács</td><td>4</td><td>96e</td><td>msg-ben</td></tr>
+      <tr><td class="red">aug 6-9</td><td>Nagy P</td><td>3</td><td>??</td><td>ütközik?</td></tr>
+      <tr><td>aug 10-</td><td>Tóth</td><td></td><td></td><td>visszaír</td></tr>
+    </table></div>
+  </div>
+  <div class="half">
+    <span class="lbl" style="background:var(--primary)">Utána</span>
+    <div class="site">
+      <div class="img">Napfény<br>Apartman</div>
+      <div class="body">
+        <div class="url">szallaster.hu/<b>napfeny-apartman</b></div>
+        <div class="cal">
+          <div class="c x">1</div><div class="c x">2</div><div class="c">3</div><div class="c">4</div><div class="c g">5</div><div class="c g">6</div><div class="c g">7</div>
+          <div class="c">8</div><div class="c">9</div><div class="c x">10</div><div class="c x">11</div><div class="c">12</div><div class="c">13</div><div class="c">14</div>
+        </div>
+        <div class="foot"><span>3 éj · 4 fő &nbsp;<b>96 000 Ft</b></span><span class="btn">Foglalás</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="brand-row"><span class="logo-mark"><img src="logo-haz.svg" alt=""></span> Szállástér</div>
+    <div class="offer">0 Ft havidíj · bankkártya nélkül</div>
+  </div>
+</div></body></html>

@@ -1,0 +1,23 @@
+/* Fizetett Facebook-kreatívok (fb-*.html) – natív formátumok, hogy ne hirdetésnek látsszanak.
+   A brand.css-re épül; itt csak a közös keret és a keskeny alsó sáv. 1080×1350 (4:5). */
+
+.ad { width: 1080px; height: 1350px; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+
+.ad h1 { font-size: 76px; line-height: 1.08; font-weight: 800; letter-spacing: -.01em; margin: 0; }
+.ad .sub { font-size: 34px; line-height: 1.45; margin: 18px 0 0; }
+
+/* Keskeny brand-sáv alul: kicsi, hogy a kép ne "hirdetés" legyen elsőre */
+.strip {
+    margin-top: auto;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 26px 64px;
+    background: var(--deep);
+    color: #fff;
+    font-size: 28px;
+}
+.strip .brand-row { font-size: 30px; gap: 14px; }
+.strip .logo-mark { width: 52px; height: 52px; border-radius: 13px; }
+.strip .offer { color: var(--accent-light); font-weight: 700; }
+
+.hand { font-family: 'Segoe Print', 'Comic Sans MS', cursive; }
+.mono { font-family: Consolas, 'Courier New', monospace; }

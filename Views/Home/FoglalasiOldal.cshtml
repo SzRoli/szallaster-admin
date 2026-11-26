@@ -1,0 +1,209 @@
+@*
+    HIRDETÉSI LANDING OLDAL — /foglalasi-oldal
+    A Facebook / Instagram / TikTok hirdetések ide visznek, NEM a kezdőlapra (Célpontcsere-módszer).
+    Szabályok (részletesen: reklam/HIRDETES-UTMUTATO.md és a hirdetes-keszites skill):
+      • egy ajánlat, egy cselekvés (Ingyenes regisztráció), többször ismételve — menü nincs;
+      • a címsor ugyanazt ígéri, mint a hirdetés (üzenetegyezés) — ha a hirdetés ígérete
+        változik, ezt a H1-et is ahhoz kell igazítani;
+      • csak igaz, tartható állítás: kitalált vélemény, szám vagy szűkösség soha.
+    Noindex (nincs a PublicPages-ben), a cím/leírás a HomeController.FoglalasiOldal-ban.
+*@
+
+<section class="ld-hero lp-hero">
+    <div class="inner">
+        <div>
+            <span class="lp-audience">Apartman, faház, vendégház és panzió tulajdonosoknak</span>
+            <h1>Saját, online foglalható szállásoldal <span class="gold">egy délután alatt</span> – 0 Ft havidíjjal</h1>
+            <p class="lead-text">
+                Füzet, Excel és Messenger-üzenetek helyett egy oldal, ahol a vendég maga látja a szabad napokat és
+                az árat, és pár kattintással foglal. Csak megvalósult foglalás után fizetsz, annak 3%-át.
+            </p>
+            <div class="lp-cta">
+                <a class="ld-btn ld-btn-gold ld-btn-lg" asp-controller="Account" asp-action="Register">Elkészítem a foglalási oldalam</a>
+                <span class="lp-micro">2 perces regisztráció · bankkártya nélkül · akár Google-fiókkal</span>
+            </div>
+            <div class="trust">
+                <span>0 Ft havidíj</span>
+                <span>Nincs belépési díj</span>
+                <span>Nincs hűségidő</span>
+                <span>Magyar nyelven</span>
+            </div>
+        </div>
+
+        @* Vizuál: maga az ajánlat — egy foglalási oldal telefonon. *@
+        <div class="lp-phone-wrap" aria-hidden="true">
+            <div class="lp-phone">
+                <div class="lp-phone-bar">szallaster.hu/<b>napfeny-apartman</b></div>
+                <div class="lp-phone-img">
+                    <span>Napfény Apartman</span>
+                </div>
+                <div class="lp-phone-body">
+                    <div class="lp-phone-meta">2 szoba · 4 fő · Balatonfüred</div>
+                    <div class="lp-mini-cal">
+                        <div class="c">H</div><div class="c">K</div><div class="c">Sze</div><div class="c">Cs</div><div class="c">P</div><div class="c">Szo</div><div class="c">V</div>
+                        <div class="c x">1</div><div class="c x">2</div><div class="c">3</div><div class="c">4</div><div class="c s">5</div><div class="c s">6</div><div class="c s">7</div>
+                        <div class="c">8</div><div class="c">9</div><div class="c x">10</div><div class="c x">11</div><div class="c x">12</div><div class="c">13</div><div class="c">14</div>
+                    </div>
+                    <div class="lp-phone-price"><span>3 éj · 4 fő</span><strong>96 000 Ft</strong></div>
+                    <div class="lp-phone-btn">Foglalás küldése</div>
+                </div>
+            </div>
+            <div class="ld-card lp-toast">
+                <div class="t">🔔 Új foglalási kérés</div>
+                <div class="s">Kovács Anna · aug. 5–8. · 4 fő</div>
+                <div class="lp-toast-btn">Jóváhagyom</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@* 1) A fájdalom kimondva — "Ismerős?" *@
+<section class="ld-section">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Ismerős?</span>
+        <h2>„Szabad még augusztus 5-től? És mennyi lenne 4 főre?”</h2>
+        <p>
+            Ugyanaz a kérdés tizedszer, este tízkor, Messengeren. Közben lapozod a füzetet, nehogy
+            dupla foglalás legyen. Nem a vendégekkel van a baj – csak nincs egy hely, ahol maguktól látnák a választ.
+        </p>
+    </div>
+    <div class="lp-vs">
+        <div class="lp-vs-col before">
+            <h3>Most</h3>
+            <ul>
+                <li>Minden ár- és időpontkérdésre te válaszolsz, kézzel</li>
+                <li>Füzet, Excel és több naptár, amit egyeztetni kell</li>
+                <li>A vendég órákig vár a válaszra, és közben máshol foglal</li>
+                <li>Visszaigazolás, házirend, érkezési infó: mindent újra begépelsz</li>
+            </ul>
+        </div>
+        <div class="lp-vs-col after">
+            <h3>A Szállástérrel</h3>
+            <ul>
+                <li>A vendég a foglalási oldaladon látja a szabad napokat és a pontos árat</li>
+                <li>Egy naptárban minden szobád és apartmanod foglaltsága</li>
+                <li>Értesítést kapsz, és egy kattintással jóváhagyod a kérést</li>
+                <li>A visszaigazoló és emlékeztető levél magától megy ki, a te szállásod nevében</li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+@* 2) Mit kapsz — konkrét eredmények, nem funkciólista *@
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Mit kapsz ma délután</span>
+        <h2>Három dolog, ami estére már <span class="lp-gold-dark">neked dolgozik</span></h2>
+    </div>
+    <div class="ld-features">
+        <div class="ld-feature">
+            <div class="ico">🔗</div>
+            <h3>Saját foglalási link</h3>
+            <p>Fotók, leírás, szobák, felszereltség, szabad napok és árak egy oldalon. Kiteszed a Facebookra, a Google-térképre vagy elküldöd üzenetben – a vendég regisztráció nélkül foglal.</p>
+        </div>
+        <div class="ld-feature">
+            <div class="ico">📅</div>
+            <h3>Naptár, ami nem enged dupla foglalást</h3>
+            <p>Minden foglalás egy helyen. Ha a Bookingon vagy a Szállás.hu-n is fent vagy, a naptárakat iCal-lal összekötheted, hogy ne kelljen kézzel egyeztetni.</p>
+        </div>
+        <div class="ld-feature">
+            <div class="ico">💰</div>
+            <h3>Ár, ami magától számol</h3>
+            <p>Szezonok, hétvégi felár, minimum éjszakaszám, ünnepnapok. Egyszer beállítod, utána a rendszer minden ajánlatkérésnél kiszámolja a pontos végösszeget.</p>
+        </div>
+    </div>
+</section>
+
+@* 3) Kis igen: így indulsz, három lépés *@
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Így indulsz</span>
+        <h2>Regisztrációtól az első megosztott linkig</h2>
+        <p>Informatikai tudás nem kell: a varázsló lépésről lépésre végigvezet.</p>
+    </div>
+    <div class="ld-steps">
+        <div class="ld-step">
+            <h3>Regisztrálj – 2 perc</h3>
+            <p>E-mail-címmel vagy egy kattintással Google-fiókkal. Bankkártyát nem kérünk.</p>
+        </div>
+        <div class="ld-step">
+            <h3>Vidd fel a szállásod</h3>
+            <p>A varázsló végigkérdez: szobák, férőhelyek, árak, felszereltség, fotók. Ami kimarad, később is pótolhatod.</p>
+        </div>
+        <div class="ld-step">
+            <h3>Oszd meg a linked</h3>
+            <p>Másold be a Facebook-oldaladra vagy küldd el a következő érdeklődőnek. Az első foglalásról e-mailt kapsz.</p>
+        </div>
+    </div>
+    <div class="lp-inline-cta">
+        <a class="ld-btn ld-btn-gold ld-btn-lg" asp-controller="Account" asp-action="Register">Elkészítem a foglalási oldalam</a>
+    </div>
+</section>
+
+@* 4) Az ajánlat + kockázatcsere. A "mert" indoklás igaz: jutalékos modell. *@
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-start">
+        <div class="ld-start-text">
+            <span class="ld-kicker">Kockázat nélkül</span>
+            <h2>Ha nincs foglalásod, <span class="gold">nem fizetsz semmit.</span></h2>
+            <p>
+                Azért nincs havidíj, mert mi is csak akkor keresünk, ha te is: a megvalósult foglalások
+                árbevételének 3%-a a díjunk. Egy 100 000 Ft-os foglalás után ez 3 000 Ft. Csendes hónapban,
+                szezonon kívül nem fizetsz feleslegesen.
+            </p>
+            <p class="lp-small">
+                Később, ha sok a foglalásod, a Prémium csomaggal a jutalék 1,5%-ra csökkenthető. Nem kötelező, bármikor dönthetsz róla.
+            </p>
+            <div class="cta-row">
+                <a class="ld-btn ld-btn-gold ld-btn-lg" asp-controller="Account" asp-action="Register">Kipróbálom ingyen</a>
+            </div>
+        </div>
+        <div class="ld-start-card">
+            <span class="ld-plan-tag">Ingyenes kezdés</span>
+            <h3>Alap csomag</h3>
+            <div class="ld-start-price"><span class="amount">0 Ft</span><span class="per">/hó</span></div>
+            <div class="ld-start-commission">
+                <strong>3%</strong> jutalék, csak a megvalósult foglalások árbevételéből
+            </div>
+            <ul class="ld-start-list">
+                <li>Nincs havidíj és belépési díj</li>
+                <li>Nincs hűségidő, nincs szerződés</li>
+                <li>Bankkártya nélkül regisztrálsz</li>
+                <li>Saját foglalási oldal benne van</li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+@*
+    BIZONYÍTÉK HELYE — ide valódi partner-vélemény kerüljön (név, település, szállástípus,
+    a partner engedélyével), lehetőleg fotóval vagy rövid videóval. Kitalált véleményt
+    NE tegyünk ki (fogyasztóvédelmi kockázat, és a Meta is letilthatja a hirdetést).
+    Minta-markup: <div class="ld-faq"><p>„…”</p><p><strong>Név</strong> · Település · Faház</p></div>
+*@
+
+@* 5) Ellenvetések megválaszolva *@
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-section-head">
+        <span class="ld-kicker">Mielőtt döntesz</span>
+        <h2>A leggyakoribb „igen, de…”</h2>
+    </div>
+    <div class="ld-faq">
+        <h3>„Nincs időm még egy rendszert beállítani.”</h3>
+        <p>A regisztráció 2 perc, a szállás felvitele a varázslóval általában egy délután. Utána a rendszer időt spórol: az árat, a szabad napokat és a visszaigazolást nem neked kell megírnod.</p>
+        <h3>„Nem értek a számítógéphez.”</h3>
+        <p>Nem is kell. Ha egy Facebook-posztot fel tudsz tenni, a foglalási oldalad is elkészül. A varázsló minden lépésnél megmondja, mit írj be.</p>
+        <h3>„Fent vagyok a Bookingon / a Szállás.hu-n, minek még egy?”</h3>
+        <p>Nem helyette, hanem mellette. A közvetlen foglalás a saját vendégeidnek, visszatérőknek és a Facebookról érkezőknek szól – a nagy portáloknál szokásos jutalék töredékéért. A naptárak iCal-lal összeköthetők, így nincs dupla foglalás.</p>
+        <h3>„Mi van, ha mégsem nekem való?”</h3>
+        <p>Akkor nem használod tovább. Nincs hűségidő, nincs felmondási díj, és amíg nincs megvalósult foglalásod, egy forintot sem fizettél.</p>
+    </div>
+</section>
+
+<section class="ld-section" style="padding-top:0;">
+    <div class="ld-band">
+        <h2>A következő érdeklődődnek már linket küldhetsz</h2>
+        <p>Regisztrálj most, és ma délután elkészül a szállásod saját, online foglalható oldala. 0 Ft havidíj, bankkártya nélkül.</p>
+        <a class="ld-btn ld-btn-gold ld-btn-lg" asp-controller="Account" asp-action="Register">Elkészítem a foglalási oldalam</a>
+    </div>
+</section>
