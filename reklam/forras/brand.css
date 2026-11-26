@@ -1,0 +1,175 @@
+/* Szállástér – közösségimédia-brand.
+   Ugyanazok a színek, mint a weboldalon (wwwroot/css/landing.css): mélyzöld + arany. */
+
+:root {
+    --primary: #1f513f;
+    --primary-dark: #163b2e;
+    --deep: #16241e;
+    --accent: #c8a24b;
+    --accent-dark: #96742a;
+    --accent-light: #e6c97f;
+    --bg: #f4f6f5;
+    --text: #23312a;
+    --muted: #6d7a73;
+    --font: 'Segoe UI', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* A weboldal hero-háttere: sötétzöld átmenet, arany és zöld fényfoltokkal */
+.bg-hero {
+    background:
+        radial-gradient(1000px 600px at 90% -10%, rgba(200, 162, 75, .26), transparent 60%),
+        radial-gradient(900px 600px at -10% 110%, rgba(63, 122, 96, .38), transparent 60%),
+        linear-gradient(150deg, var(--deep) 0%, #1d3d30 55%, var(--primary) 100%);
+    color: #fff;
+}
+
+.bg-light { background: var(--bg); color: var(--text); }
+
+.gold { color: var(--accent); }
+
+/* Logó: arany lekerekített négyzet, benne fehér házikó */
+.logo-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    border-radius: 22%;
+    box-shadow: 0 10px 30px rgba(200, 162, 75, .35);
+}
+.logo-mark svg { width: 62%; height: 62%; }
+
+.brand-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-weight: 700;
+    letter-spacing: .04em;
+}
+
+/* Címkék, gombok, kártyák – a landing oldal elemei */
+.kicker {
+    display: inline-block;
+    background: rgba(200, 162, 75, .2);
+    color: var(--accent-light);
+    border-radius: 999px;
+    padding: 10px 26px;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+.bg-light .kicker { background: rgba(200, 162, 75, .16); color: var(--accent-dark); }
+
+.pill {
+    display: inline-block;
+    background: rgba(255, 255, 255, .1);
+    border: 1.5px solid rgba(255, 255, 255, .22);
+    border-radius: 999px;
+    padding: 10px 24px;
+    font-size: 24px;
+    color: #fff;
+}
+
+.btn-gold {
+    display: inline-block;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    border-radius: 18px;
+    padding: 24px 44px;
+    font-size: 32px;
+    box-shadow: 0 10px 28px rgba(200, 162, 75, .4);
+}
+
+.card {
+    background: #fff;
+    color: var(--text);
+    border-radius: 28px;
+    box-shadow: 0 30px 70px rgba(10, 20, 15, .45);
+    padding: 32px;
+}
+.card .t { font-weight: 700; color: var(--primary-dark); font-size: 26px; margin-bottom: 18px; }
+
+/* Mini foglalási naptár */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.cal .c {
+    height: 54px;
+    border-radius: 10px;
+    background: #eef3f0;
+    font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+    color: #7d8a83;
+}
+.cal .c.h { background: transparent; font-weight: 700; color: var(--muted); height: 34px; }
+.cal .c.b { background: #fdeef0; color: #a02a3a; font-weight: 700; }
+.cal .c.p { background: #fff7e6; color: #8a6410; font-weight: 700; }
+.cal .c.g { background: var(--accent); color: #fff; font-weight: 700; }
+
+.row-line {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1.5px solid #f0f3f1;
+    font-size: 24px;
+}
+.row-line:last-child { border-bottom: none; }
+.row-line .ok { color: #1f7a4d; font-weight: 800; }
+.row-line .price { margin-left: auto; font-weight: 800; color: var(--primary); }
+
+/* Poszt-keret: 1080×1350 (4:5) – a Facebook hírfolyamban ez foglal a legtöbb helyet */
+.post {
+    width: 1080px;
+    height: 1350px;
+    position: relative;
+    overflow: hidden;
+    padding: 84px 80px;
+    display: flex;
+    flex-direction: column;
+}
+
+.post h1 {
+    font-size: 84px;
+    line-height: 1.08;
+    font-weight: 800;
+    margin: 28px 0 24px;
+    letter-spacing: -.01em;
+}
+.post .lead { font-size: 34px; line-height: 1.5; opacity: .9; margin: 0; max-width: 860px; }
+.bg-light .post h1, .post.bg-light h1 { color: var(--primary-dark); }
+.post.bg-light .lead { color: var(--muted); opacity: 1; }
+
+/* Alsó sáv: logó + web cím */
+.post-footer {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 36px;
+    border-top: 2px solid rgba(255, 255, 255, .14);
+}
+.post.bg-light .post-footer { border-top-color: rgba(22, 36, 30, .1); }
+.post-footer .brand-row { font-size: 34px; }
+.post-footer .logo-mark { width: 64px; height: 64px; border-radius: 16px; }
+.post-footer .url { font-size: 30px; font-weight: 600; color: var(--accent-light); }
+.post.bg-light .post-footer .brand-row { color: var(--primary-dark); }
+.post.bg-light .post-footer .url { color: var(--accent-dark); }
+
+/* Halvány házikó vízjel, mint a landing CTA-sávján */
+.watermark {
+    position: absolute;
+    right: -60px;
+    bottom: 120px;
+    width: 460px;
+    opacity: .06;
+    transform: rotate(-8deg);
+    pointer-events: none;
+}

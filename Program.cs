@@ -212,6 +212,8 @@ app.MapControllerRoute(name: "cleaning-board", pattern: "takaritas/{token}",
 app.MapControllerRoute(name: "public-home", pattern: "", defaults: new { controller = "Home", action = "Index" });
 app.MapControllerRoute(name: "public-funkciok", pattern: "funkciok", defaults: new { controller = "Home", action = "Funkciok" });
 app.MapControllerRoute(name: "public-arak", pattern: "arak", defaults: new { controller = "Home", action = "Arak" });
+// Hirdetési landing oldal: a fizetett forgalom ide érkezik (noindex, nincs a PublicPages-ben).
+app.MapControllerRoute(name: "public-foglalasi-oldal", pattern: "foglalasi-oldal", defaults: new { controller = "Home", action = "FoglalasiOldal" });
 
 // A controllernek SZÁNDÉKOSAN nincs alapértelmezése. Ha lenne (pl. controller=Dashboard),
 // akkor a RedirectToAction("Index", "Dashboard") URL-generálásakor a controller és az action

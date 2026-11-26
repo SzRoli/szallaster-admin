@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><title>FB 3 – Értesítés</title>
+<link rel="stylesheet" href="brand.css"><link rel="stylesheet" href="fb.css">
+<style>
+  .lock { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 90px 72px 0; }
+  .date { font-size: 34px; opacity: .8; }
+  .clock { font-size: 210px; font-weight: 300; line-height: 1; margin: 6px 0 70px; letter-spacing: -.02em; }
+  .notif { width: 100%; background: rgba(255,255,255,.95); color: var(--text); border-radius: 36px; padding: 30px 34px; box-shadow: 0 30px 70px rgba(0,0,0,.35); }
+  .notif .app { display: flex; align-items: center; gap: 14px; font-size: 24px; color: var(--muted); margin-bottom: 14px; }
+  .notif .app .logo-mark { width: 40px; height: 40px; border-radius: 10px; box-shadow: none; }
+  .notif .app span:last-child { margin-left: auto; }
+  .notif .t { font-size: 36px; font-weight: 800; color: var(--primary-dark); margin-bottom: 6px; }
+  .notif .b { font-size: 31px; line-height: 1.4; }
+  .notif .actions { display: flex; gap: 16px; margin-top: 22px; }
+  .notif .actions span { flex: 1; text-align: center; border-radius: 16px; padding: 16px; font-size: 28px; font-weight: 700; }
+  .ok { background: var(--accent); color: #fff; }
+  .later { background: #eef1f0; color: var(--muted); }
+  .cap { margin-top: auto; padding-bottom: 50px; text-align: center; }
+  .cap h1 { font-size: 64px; }
+</style></head>
+<body>
+<div class="ad bg-hero">
+  <div class="lock">
+    <div class="date">kedd, március 10.</div>
+    <div class="clock">21:14</div>
+    <div class="notif">
+      <div class="app"><span class="logo-mark"><img src="logo-haz.svg" alt=""></span><span>E-mail · Szállástér</span><span>most</span></div>
+      <div class="t">🔔 Új foglalási kérés</div>
+      <div class="b">Kovács Anna · aug. 5–8. · 4 fő<br><b>96 000 Ft</b> – a rendszer számolta ki</div>
+      <div class="actions"><span class="ok">Megnyitom a naptárban</span></div>
+    </div>
+    <div class="cap"><h1>Te csak jóváhagyod.<br><span class="gold">A vendég maga foglal.</span></h1></div>
+  </div>
+  <div class="strip">
+    <div class="brand-row"><span class="logo-mark"><img src="logo-haz.svg" alt=""></span> Szállástér</div>
+    <div class="offer">0 Ft havidíj · bankkártya nélkül</div>
+  </div>
+</div></body></html>

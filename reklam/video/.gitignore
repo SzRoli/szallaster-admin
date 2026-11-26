@@ -1,0 +1,7 @@
+node_modules/
+frames/
+audio/
+explore/
+chrome-profile/
+auth.json
+out/sheet.jpg
