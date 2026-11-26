@@ -1,0 +1,16 @@
+{
+  "target": "page",
+  "pageName": "Szállástér - Szállásadói rendszer",
+  "composerUrl": "https://business.facebook.com/latest/composer",
+  "calendarUrl": "https://business.facebook.com/latest/content_calendar",
+  "groupUrl": "",
+  "defaultTime": "10:00",
+  "timezone": "Europe/Budapest",
+  "siteUrl": "https://admin.szallaster.hu",
+  "guestPortalUrl": "https://szallaster.hu",
+  "hashtags": [
+    "#szállásadó",
+    "#Szállástér",
+    "#szálláskezelés"
+  ]
+}

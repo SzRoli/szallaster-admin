@@ -1,0 +1,78 @@
+/* Szállástér short videó (1080x1920) – a posztok sötétzöld/arany stílusában.
+   Jelenet: <section class="scene" style="--in:0.2; --out:4">  (mp)
+   Késleltetett elem: class="pop|up|fade" style="--d:1.2"  (mp)  */
+:root {
+    --primary: #1f513f; --primary-dark: #163b2e; --deep: #16241e;
+    --gold: #c8a24b; --gold-soft: #d9b45a;
+    --text: #23312a; --muted: #6d7a73; --line: #e3e8e5;
+    --red: #d24a5c; --red-bg: #fbe4e7; --green: #3daa78; --green-bg: #e3f4ec;
+    --amber: #e7a33a; --amber-bg: #fcf0d9; --blue: #4d8fd8; --blue-bg: #e2eefb;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; }
+body { background: linear-gradient(180deg, #1c4434 0%, #143226 100%); color: #fff;
+    font-family: 'Segoe UI', system-ui, sans-serif; position: relative; -webkit-font-smoothing: antialiased; }
+body.night { background: linear-gradient(180deg, #10241d 0%, #0d1d17 100%); }
+
+.house { position: absolute; right: -80px; bottom: 260px; width: 760px; opacity: .06; z-index: 0; }
+
+.scene { position: absolute; inset: 0; padding: 220px 170px 360px 90px; display: flex; flex-direction: column; justify-content: center; z-index: 2;
+    opacity: 0; animation: sIn .5s ease-out calc(var(--in) * 1s) forwards, sOut .4s ease-in calc(var(--out) * 1s) forwards; }
+.scene.last { animation: sIn .5s ease-out calc(var(--in) * 1s) forwards; }
+@keyframes sIn { from { opacity: 0; transform: translateY(50px); } to { opacity: 1; transform: none; } }
+@keyframes sOut { to { opacity: 0; transform: translateY(-50px); } }
+
+.tag { align-self: flex-start; padding: 16px 34px; border-radius: 40px; background: rgba(200,162,75,.12); border: 2px solid rgba(200,162,75,.55);
+    color: var(--gold-soft); font-size: 30px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 40px; }
+.time { font-size: 40px; font-weight: 700; color: var(--gold-soft); letter-spacing: .04em; margin-bottom: 26px; }
+.big { font-size: 112px; line-height: 1.04; font-weight: 800; letter-spacing: -.015em; }
+.big em, .gold { font-style: normal; color: var(--gold); }
+.big.red em { color: #ff7d8c; }
+.mid { font-size: 52px; line-height: 1.3; color: #d5e0da; margin-top: 34px; font-weight: 500; }
+.cap { position: absolute; left: 90px; right: 170px; bottom: 380px; font-size: 50px; line-height: 1.3; font-weight: 700; color: #fff; z-index: 3; }
+
+.pop  { opacity: 0; animation: pop .45s cubic-bezier(.2,1.4,.4,1) calc(var(--d) * 1s) forwards; }
+.up   { opacity: 0; animation: up .45s ease-out calc(var(--d) * 1s) forwards; }
+.fade { opacity: 0; animation: fade .5s ease-out calc(var(--d) * 1s) forwards; }
+@keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes up { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
+@keyframes fade { to { opacity: 1; } }
+.shake { animation: shake .5s ease-in-out calc(var(--d) * 1s) 2; }
+@keyframes shake { 25% { transform: translateX(-14px) rotate(-1deg); } 75% { transform: translateX(14px) rotate(1deg); } }
+
+/* fehér kártya és értesítés */
+.card { background: #fff; color: var(--text); border-radius: 30px; padding: 40px 44px; box-shadow: 0 34px 80px rgba(0,0,0,.4); }
+.card h3 { font-size: 36px; color: var(--primary-dark); margin-bottom: 24px; }
+.notif { display: flex; align-items: center; gap: 28px; background: rgba(255,255,255,.96); color: var(--text); border-radius: 30px; padding: 30px 34px;
+    box-shadow: 0 26px 60px rgba(0,0,0,.4); margin-top: 26px; }
+.notif .ic { width: 84px; height: 84px; border-radius: 22px; background: var(--primary); display: flex; align-items: center; justify-content: center; flex: none; font-size: 40px; color: #fff; font-weight: 800; }
+.notif .ic.gold { background: var(--gold); } .notif .ic.red { background: var(--red); } .notif .ic.blue { background: #2f6fb8; }
+.notif b { display: block; font-size: 36px; color: var(--primary-dark); } .notif span { font-size: 30px; color: var(--muted); }
+.notif .t { margin-left: auto; font-size: 28px; color: var(--muted); align-self: flex-start; }
+
+/* naptár */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px; }
+.cal .dh { text-align: center; font-size: 26px; font-weight: 700; color: var(--muted); }
+.cal .d { height: 88px; border-radius: 16px; background: #eef2f0; color: #8a968f; font-size: 32px; font-weight: 700; display: flex; align-items: center; justify-content: center; position: relative; }
+.cal .d.b { background: var(--red-bg); color: var(--red); } .cal .d.g { background: var(--gold); color: #fff; }
+.cal .d.s { background: var(--amber-bg); color: #b07a1f; }
+.lock { position: absolute; top: -14px; right: -10px; width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; }
+
+.btn { display: inline-block; background: var(--gold); color: #fff; font-weight: 800; font-size: 46px; padding: 30px 54px; border-radius: 22px; box-shadow: 0 12px 30px rgba(200,162,75,.35); }
+.pill { display: inline-block; font-size: 26px; font-weight: 700; padding: 8px 20px; border-radius: 30px; background: var(--green-bg); color: #2b8a5f; }
+
+/* CTA */
+.cta { align-items: center; text-align: center; }
+.cta .logo { width: 170px; height: 170px; border-radius: 40px; background: var(--gold); display: flex; align-items: center; justify-content: center; margin-bottom: 40px; }
+.cta .logo svg { width: 100px; height: 100px; }
+.cta .name { font-size: 84px; font-weight: 800; margin-bottom: 30px; }
+.cta .claim { font-size: 46px; color: #d5e0da; margin-bottom: 60px; line-height: 1.3; }
+.cta .url { margin-top: 50px; font-size: 50px; color: var(--gold-soft); font-weight: 700; }
+.cta .small { margin-top: 20px; font-size: 34px; color: #b9c8c0; }
+
+/* állandó: felső márkasáv + haladásjelző */
+.topbar { position: absolute; left: 90px; right: 90px; top: 90px; display: flex; align-items: center; gap: 20px; z-index: 4; font-size: 38px; font-weight: 700; }
+.topbar .lg { width: 64px; height: 64px; border-radius: 16px; background: var(--gold); display: flex; align-items: center; justify-content: center; }
+.topbar .lg svg { width: 38px; height: 38px; }
+.progress { position: absolute; left: 0; bottom: 0; height: 14px; width: 0; background: var(--gold); z-index: 5; animation: grow calc(var(--dur) * 1s) linear forwards; }
+@keyframes grow { to { width: 100%; } }

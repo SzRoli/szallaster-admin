@@ -1,0 +1,74 @@
+/* Szállástér márka alap a social képekhez/videókhoz – a landing.css színeiből. */
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Poppins:wght@300;400;500;600&display=swap');
+
+:root {
+    --primary: #1f513f;
+    --primary-dark: #163b2e;
+    --deep: #16241e;
+    --gold: #c8a24b;
+    --gold-dark: #b3903f;
+    --bg: #f4f6f5;
+    --text: #23312a;
+    --muted: #6d7a73;
+    --busy: #d24a5c;
+    --free: #3daa78;
+    --pending: #e7a33a;
+    --clean: #4d8fd8;
+    --radius: 22px;
+    --shadow: 0 18px 50px rgba(22, 36, 30, .22);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: var(--w, 1080px);
+    height: var(--h, 1350px);
+    overflow: hidden;
+    font-family: 'Poppins', 'Segoe UI', system-ui, sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+}
+
+.serif { font-family: 'Playfair Display', Georgia, serif; }
+.gold { color: var(--gold); }
+
+.brand {
+    display: inline-flex; align-items: center; gap: 16px;
+    font-weight: 600; font-size: 38px; letter-spacing: .03em;
+}
+.brand .logo {
+    width: 64px; height: 64px; border-radius: 16px;
+    background: var(--gold);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 36px;
+}
+
+.card {
+    background: #fff; border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 32px;
+}
+
+.btn-gold {
+    display: inline-block; background: var(--gold); color: #fff;
+    font-weight: 600; font-size: 36px; padding: 22px 44px; border-radius: 16px;
+    box-shadow: 0 10px 28px rgba(200, 162, 75, .4);
+}
+
+.pill {
+    display: inline-block; padding: 10px 22px; border-radius: 999px;
+    background: rgba(200, 162, 75, .16); color: var(--gold);
+    font-weight: 600; font-size: 26px; letter-spacing: .08em; text-transform: uppercase;
+}
+
+/* Mini naptár mockup */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.cal .c {
+    height: 64px; border-radius: 10px; background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; color: var(--muted); font-weight: 500;
+}
+.cal .h { background: none; font-weight: 600; color: var(--text); height: 40px; }
+.cal .b { background: var(--busy); color: #fff; }
+.cal .g { background: var(--free); color: #fff; }
+.cal .p { background: var(--pending); color: #fff; }
+.cal .t { background: var(--clean); color: #fff; }
